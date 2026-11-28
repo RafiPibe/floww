@@ -57,8 +57,20 @@ export function addLog(s: GameState, text: string, priv?: { player: PlayerId; te
 
 function nameOf(s: GameState, p: PlayerId): string { return getPlayer(s, p).name; }
 
-/** Applies one move to a copy of `s`. On success the copy has `version + 1` and the stack has run. */
-export function applyMove(s: GameState, p: PlayerId, m: Move, now: number): MoveResult {
+/**
+ * Logs a draw into a hand. Public text has the count only (spec 8.2); the drawer's private text also names
+ * the cards. `text` is the public sentence without its final period, for example "Ana drew 2 cards".
+ */
+export function logDraw(s: GameState, p: PlayerId, text: string, got: CardId[]): void {
+  if (got.length === 0) { addLog(s, `${text}.`); return; }
+  addLog(s, `${text}.`, { player: p, text: `${text}: ${got.map(id => card(id).name).join(', ')}.` });
+}
+
+/**
+ * Validates move m for p and applies it to a fresh copy of `s`, without running the stack or changing the version.
+ * The answer path runs the prompt's resume handler and one settle step; other moves run their handler.
+ */
+function prepareMove(s: GameState, p: PlayerId, m: Move, now: number): { ok: true; n: GameState } | { ok: false; error: EngineError } {
   if (s.ended) return { ok: false, error: 'game-over' };
   if (getPlayer(s, p).removed) return { ok: false, error: 'player-removed' };
   if (s.pending.length > 0 && m.type !== 'answer') return { ok: false, error: 'must-answer-prompt' };
@@ -69,11 +81,7 @@ export function applyMove(s: GameState, p: PlayerId, m: Move, now: number): Move
     const pr = n.pending.find(x => x.id === m.promptId && x.player === p);
     if (!pr) return { ok: false, error: 'prompt-not-found' };
     if (!validateAnswer(pr, m.choice)) return { ok: false, error: 'invalid-choice' };
-    const resume = RESUMES.get(pr.resume.handler);
-    if (!resume) throw new Error(`no resume handler: ${pr.resume.handler}`);
-    n.pending = n.pending.filter(x => x !== pr);
-    resume(n, pr, [...m.choice], now);
-    settle(n, now);
+    resolvePrompt(n, pr, m.choice, now);
   } else {
     if (n.turn.player !== p) return { ok: false, error: 'not-your-turn' };
     if (m.type === 'play') {
@@ -92,10 +100,34 @@ export function applyMove(s: GameState, p: PlayerId, m: Move, now: number): Move
       settle(n, now);
     }
   }
+  return { ok: true, n };
+}
 
-  n.version += 1;
-  runStack(n, now);
-  return { ok: true, state: n };
+/** Applies one move to a copy of `s`. On success the copy has `version + 1` and the stack has run. */
+export function applyMove(s: GameState, p: PlayerId, m: Move, now: number): MoveResult {
+  const r = prepareMove(s, p, m, now);
+  if (!r.ok) return r;
+  r.n.version += 1;
+  runStack(r.n, now);
+  return { ok: true, state: r.n };
+}
+
+/** The error applyMove would give for this move now, or null if applyMove would accept it. Does not change `s`. */
+export function checkMove(s: GameState, p: PlayerId, m: Move, now: number): EngineError | null {
+  const r = prepareMove(s, p, m, now);
+  return r.ok ? null : r.error;
+}
+
+/**
+ * Takes prompt `pr` out of `s.pending`, runs its resume handler with `choice`, then one settle step.
+ * The caller has validated the choice (or passes [] for a cancelled prompt with min 0). Does not run the stack.
+ */
+export function resolvePrompt(s: GameState, pr: Prompt, choice: string[], now: number): void {
+  const resume = RESUMES.get(pr.resume.handler);
+  if (!resume) throw new Error(`no resume handler: ${pr.resume.handler}`);
+  s.pending = s.pending.filter(x => x.id !== pr.id);
+  resume(s, pr, [...choice], now);
+  settle(s, now);
 }
 
 /** Runs effects until the stack is empty, a prompt is pending, or the game has ended. */
@@ -109,8 +141,11 @@ export function runStack(s: GameState, now: number): void {
   }
 }
 
-/** One engine step's aftermath: Creeper passives, after-step hooks, win check, step count and cap. */
-function settle(s: GameState, now: number): void {
+/**
+ * One engine step's aftermath: Creeper passives, after-step hooks, win check, step count and cap.
+ * Exported for timeout.ts and removal.ts, which change the state outside a move.
+ */
+export function settle(s: GameState, now: number): void {
   if (s.ended) return;
   applyCreeperPassives(s);
   for (const hook of AFTER_STEP) hook(s, now);
@@ -138,7 +173,7 @@ function settle(s: GameState, now: number): void {
 }
 
 /** Sends cards stranded by a dropped stack (unfinished Actions, staged draws) to the discard pile. */
-function flushLimbo(s: GameState): void {
+export function flushLimbo(s: GameState): void {
   s.discard.push(...s.resolving, ...s.staging);
   s.resolving = [];
   s.staging = [];

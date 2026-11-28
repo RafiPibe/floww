@@ -5,7 +5,7 @@ import { drawCards, getPlayer, placeCardFor, removeFromZone, takeTop } from './z
 import { playLimit } from './numbers.ts';
 import { randInt } from './rng.ts';
 import { createPrompt } from './prompts.ts';
-import { addLog, registerMoveHandler, registerPlayCheck, registerResume } from './engine.ts';
+import { addLog, logDraw, registerMoveHandler, registerPlayCheck, registerResume } from './engine.ts';
 
 export const BLINDFOLDED_JOUST: CardId = 'r-blindfolded-joust';
 export const BARTER: CardId = 'r-barter';
@@ -65,7 +65,7 @@ registerMoveHandler('use', (s, p, m, now) => {
 /** Barter: draw one card per play left (hand size under Deeds Unbound, measured before drawing), then end the turn. */
 function useBarter(s: GameState, p: PlayerId): EngineError | null {
   const got = drawCards(s, p, barterCount(s, p), 'hand');
-  addLog(s, `${nameOf(s, p)} bartered and drew ${cards(got.length)}.`);
+  logDraw(s, p, `${nameOf(s, p)} bartered and drew ${cards(got.length)}`, got);
   s.stack.push({ t: 'end-turn' });
   return null;
 }
@@ -86,7 +86,7 @@ registerResume('wandering-bard', (s, pr, choice) => {
     s.discard.push(id);
   }
   const got = drawCards(s, pr.player, choice.length, 'hand');
-  addLog(s, `${nameOf(s, pr.player)} discarded ${choice.length} ${choice.length === 1 ? 'Goal' : 'Goals'} and drew ${cards(got.length)}.`);
+  logDraw(s, pr.player, `${nameOf(s, pr.player)} discarded ${choice.length} ${choice.length === 1 ? 'Goal' : 'Goals'} and drew ${cards(got.length)}`, got);
 });
 
 /**

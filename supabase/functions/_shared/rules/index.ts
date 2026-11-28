@@ -14,3 +14,6 @@ export * from './actions/registry.ts';
 export * from './actions/targets.ts';
 export * from './actions/ruleActions.ts';
 export * from './actions/drawActions.ts';
+export * from './timeout.ts';
+export * from './view.ts';
+export * from './removal.ts';

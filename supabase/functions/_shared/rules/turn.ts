@@ -5,7 +5,7 @@ import { activePlayers, drawCards, getPlayer, nextPlayer, removeFromZone } from 
 import { drawCount, emptyPocketsCount, handLimit, keeperCount, keeperLimit, playLimit } from './numbers.ts';
 import { createPrompt } from './prompts.ts';
 import {
-  addLog, registerAfterStep, registerEffect, registerMoveHandler, registerPlayCheck, registerResume,
+  addLog, logDraw, registerAfterStep, registerEffect, registerMoveHandler, registerPlayCheck, registerResume,
 } from './engine.ts';
 
 export type LimitKind = 'hand' | 'keeper';
@@ -83,7 +83,7 @@ export function drawIfDrawNumberRaised(s: GameState): void {
   if (want <= s.turn.drawnFromRule) return;
   const got = drawCards(s, p, want - s.turn.drawnFromRule, 'hand');
   s.turn.drawnFromRule = want;
-  addLog(s, `${nameOf(s, p)} drew ${got.length} more ${got.length === 1 ? 'card' : 'cards'}.`);
+  logDraw(s, p, `${nameOf(s, p)} drew ${got.length} more ${got.length === 1 ? 'card' : 'cards'}`, got);
 }
 
 // --- start of turn ---------------------------------------------------------
@@ -133,7 +133,7 @@ registerEffect('turn-empty-pockets', s => {
   const n = emptyPocketsCount(s);
   if (n === 0 || getPlayer(s, p).hand.length > 0) return;
   const got = drawCards(s, p, n, 'hand');
-  addLog(s, `${nameOf(s, p)} drew ${got.length} cards (Empty Pockets).`);
+  logDraw(s, p, `${nameOf(s, p)} drew ${got.length} cards (Empty Pockets)`, got);
 });
 
 /** `{ t: 'turn-draw' }`: the normal draw. Records it in `drawnFromRule` and opens the play phase. */
@@ -143,7 +143,7 @@ registerEffect('turn-draw', s => {
   const got = drawCards(s, p, n, 'hand');
   s.turn.drawnFromRule = n;
   s.turn.phase = 'play';
-  addLog(s, `${nameOf(s, p)} drew ${got.length} ${got.length === 1 ? 'card' : 'cards'}.`);
+  logDraw(s, p, `${nameOf(s, p)} drew ${got.length} ${got.length === 1 ? 'card' : 'cards'}`, got);
 });
 
 // --- end of turn -----------------------------------------------------------
@@ -162,10 +162,18 @@ registerEffect('limit-discard', (s, e, now) => {
   promptLimit(s, e.player as PlayerId, e.limit as LimitKind, now);
 });
 
+/**
+ * Discards only the chosen cards still where the prompt found them (p's hand, or p's in-play Keepers): a hand
+ * swap or a pass may have moved them while the prompt was open (a late or timed-out answer). If p is still
+ * over the limit, enforceOffTurnLimits asks again on the same step; at end of turn the limit is not re-checked.
+ */
 registerResume('limit-discard', (s, pr, choice) => {
-  discardCards(s, choice);
+  const pl = getPlayer(s, pr.player);
+  const zone = pr.resume.data.limit === 'keeper' ? pl.inPlay : pl.hand;
+  const still = choice.filter(id => zone.includes(id));
+  discardCards(s, still);
   const what = pr.resume.data.limit === 'keeper' ? 'Keepers' : 'cards';
-  addLog(s, `${nameOf(s, pr.player)} discarded ${choice.length} ${what} to the limit.`);
+  addLog(s, `${nameOf(s, pr.player)} discarded ${still.length} ${what} to the limit.`);
 });
 
 /** `{ t: 'turn-next' }`: Second Wind keeps the same player (one owed turn used); else the next active player. */

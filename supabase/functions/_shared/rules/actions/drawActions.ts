@@ -12,7 +12,7 @@ import { activePlayers, drawCards, findCard, getPlayer, nextPlayer, placeCardFor
 import { num } from '../numbers.ts';
 import { randInt, shuffle } from '../rng.ts';
 import { createPrompt } from '../prompts.ts';
-import { addLog, registerResume } from '../engine.ts';
+import { addLog, logDraw, registerResume } from '../engine.ts';
 import { registerAction } from './registry.ts';
 
 const SECOND_WIND: CardId = 'a-second-wind';
@@ -141,7 +141,7 @@ registerResume(`${SCOUTING_PARTY}:1`, (s, pr, choice) => {
 registerAction(LUCKY_FIND, {
   start(s, p) {
     const got = drawCards(s, p, num(s, LUCKY_FIND, 0), 'hand');
-    addLog(s, `${nameOf(s, p)} drew ${plural(got.length, 'card')}.`);
+    logDraw(s, p, `${nameOf(s, p)} drew ${plural(got.length, 'card')}`, got);
   },
 });
 
@@ -174,7 +174,7 @@ registerAction(CLEAN_SLATE, {
     s.discard.push(...pl.hand);
     pl.hand = [];
     const got = drawCards(s, p, n, 'hand');
-    addLog(s, `${nameOf(s, p)} discarded ${plural(n, 'card')} and drew ${plural(got.length, 'card')}.`);
+    logDraw(s, p, `${nameOf(s, p)} discarded ${plural(n, 'card')} and drew ${plural(got.length, 'card')}`, got);
   },
 });
 
