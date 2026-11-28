@@ -94,9 +94,10 @@ export async function startGame(
   const gameId = d.random.uuid();
   const c = buildCommit(gameId, null, state, seated, 0);
   const row: GameRow = { id: gameId, roomId: room.id, state, version: state.version };
-  await d.store.createGame(row, c.views, c.log, {
+  const res = await d.store.createGame(row, c.views, c.log, {
     status: 'playing', currentGameId: gameId, settings: { ...room.settings, turnTimerMs },
-  });
+  }, 'lobby');
+  if (res === 'wrong-status') return fail('wrong-status');
   return { ok: true, data: { gameId, version: state.version } };
 }
 
@@ -111,12 +112,16 @@ async function loadPlaying(d: Deps, roomId: string, user: string): Promise<{ m: 
   return { m, game };
 }
 
+/** The seq of the last log entry in a state read from the store, or 0 for an empty log. */
+export function lastSeqOf(s: GameState): number {
+  return s.log.at(-1)?.seq ?? 0;
+}
+
 /** Commits `next` over the stored game, then marks the caller as seen (best effort). */
 async function commit(
   d: Deps, user: string, m: Membership, game: GameRow, next: GameState,
 ): Promise<HandlerResult<{ version: number }>> {
-  const lastSeq = await d.store.lastLogSeq(game.id);
-  const c = buildCommit(game.id, game.state, next, m.players, lastSeq);
+  const c = buildCommit(game.id, game.state, next, m.players, lastSeqOf(game.state));
   const res = await d.store.commitGame({ ...c, expectedVersion: game.version });
   if (res === 'stale-version') return fail('stale-version');
   try {
@@ -131,7 +136,8 @@ export async function playMove(
   d: Deps, user: string, body: { roomId: unknown; expectedVersion: unknown; move: unknown },
 ): Promise<HandlerResult<{ version: number }>> {
   const b = asRecord(body);
-  if (!b || typeof b.roomId !== 'string' || !Number.isInteger(b.expectedVersion) || !isMove(b.move)) {
+  if (!b || typeof b.roomId !== 'string' || !Number.isInteger(b.expectedVersion) || (b.expectedVersion as number) < 0
+    || !isMove(b.move)) {
     return fail('bad-request');
   }
   const loaded = await loadPlaying(d, b.roomId, user);

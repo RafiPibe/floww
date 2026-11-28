@@ -106,10 +106,12 @@ export class MemoryStore implements Store {
     views: Array<{ userId: string; view: PlayerView }>,
     log: LogRow[],
     roomPatch: Partial<RoomRow>,
-  ): Promise<void> {
+    expectedRoomStatus: RoomStatus,
+  ): Promise<'ok' | 'wrong-status'> {
     // Validate and copy everything first, then apply, so a failure leaves nothing written.
     const room = this.rooms.find(x => x.id === row.roomId);
     if (!room) throw new Error(`createGame: unknown room ${row.roomId}`);
+    if (room.status !== expectedRoomStatus) return 'wrong-status';
     if (this.games.some(g => g.id === row.id)) throw new Error(`createGame: duplicate game ${row.id}`);
     if (row.version !== row.state.version) throw new Error('version-mismatch');
     const game = copy(row);
@@ -122,6 +124,7 @@ export class MemoryStore implements Store {
     this.views.push(...viewRows);
     this.log.push(...logRows);
     Object.assign(room, patch);
+    return 'ok';
   }
 
   async commitGame(commit: GameCommit): Promise<'ok' | 'stale-version'> {
@@ -152,9 +155,5 @@ export class MemoryStore implements Store {
       if (p) p.left = true;
     }
     return 'ok';
-  }
-
-  async lastLogSeq(gameId: string): Promise<number> {
-    return this.log.filter(l => l.gameId === gameId).reduce((m, l) => Math.max(m, l.seq), 0);
   }
 }

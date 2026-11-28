@@ -23,7 +23,7 @@ async function seeded() {
   await store.insertRoom(room());
   const s3 = engineState(3);
   await store.createGame({ id: 'g1', roomId: 'r1', state: s3, version: 3 }, viewsOf(s3),
-    [{ seq: 1, forUser: null, text: 'hello' }], { status: 'playing', currentGameId: 'g1' });
+    [{ seq: 1, forUser: null, text: 'hello' }], { status: 'playing', currentGameId: 'g1' }, 'lobby');
   return { store, s3 };
 }
 
@@ -35,8 +35,6 @@ test('createGame applies game, views, log and room patch together', async () => 
   expect(snap.log).toHaveLength(1);
   expect(snap.rooms[0]?.status).toBe('playing');
   expect(snap.rooms[0]?.currentGameId).toBe('g1');
-  expect(await store.lastLogSeq('g1')).toBe(1);
-  expect(await store.lastLogSeq('nope')).toBe(0);
 });
 
 test('MemoryStore.commitGame is all or nothing on version mismatch', async () => {
@@ -68,7 +66,6 @@ test('commitGame succeeds, appends log and applies room changes', async () => {
   expect(snap.rooms[0]?.hostId).toBe('u2');
   expect(snap.players.find(p => p.userId === 'u1')?.left).toBe(true);
   expect(snap.players.find(p => p.userId === 'u2')?.left).toBe(false);
-  expect(await store.lastLogSeq('g1')).toBe(2);
 });
 
 test('failNextCommit makes exactly the next commit stale with nothing written', async () => {
@@ -160,12 +157,13 @@ test('createGame and commitGame reject a room patch that duplicates a live code,
   await store.insertRoom(room({ id: 'r2' }));
   const s = engineState(1);
   const before = store.snapshot();
-  await expect(store.createGame({ id: 'g1', roomId: 'r1', state: s, version: 1 }, viewsOf(s), [], { status: 'playing' }))
+  await expect(store.createGame({ id: 'g1', roomId: 'r1', state: s, version: 1 }, viewsOf(s), [], { status: 'playing' }, 'finished'))
     .rejects.toMatchObject({ kind: 'code-taken' });
   expect(store.snapshot()).toEqual(before);
   // Rematch path: finished room with a game goes back to playing while another live room holds the code.
   await store.updateRoom('r2', { status: 'finished' });
-  await store.createGame({ id: 'g1', roomId: 'r1', state: s, version: 1 }, viewsOf(s), [], { status: 'playing', currentGameId: 'g1' });
+  expect(await store.createGame({ id: 'g1', roomId: 'r1', state: s, version: 1 }, viewsOf(s), [], { status: 'playing', currentGameId: 'g1' }, 'finished'))
+    .toBe('ok');
   await store.updateRoom('r1', { status: 'finished' });
   await store.insertRoom(room({ id: 'r4' }));
   const mid = store.snapshot();
@@ -190,16 +188,16 @@ test('game_log is unique on (game, seq, forUser) and writes nothing on a duplica
   await store.insertRoom(room({ id: 'r2', code: 'LMNPQ' }));
   await expect(store.createGame({ id: 'g2', roomId: 'r2', state: s, version: 1 }, [], [
     { seq: 1, forUser: null, text: 'a' }, { seq: 1, forUser: null, text: 'b' },
-  ], {})).rejects.toThrow('log-duplicate');
+  ], {}, 'lobby')).rejects.toThrow('log-duplicate');
   expect(await store.getGame('g2')).toBeNull();
 });
 
 test('createGame is atomic on failure and checks versions', async () => {
   const { store, s3 } = await seeded();
   const before = store.snapshot();
-  await expect(store.createGame({ id: 'g9', roomId: 'nope', state: s3, version: 3 }, viewsOf(s3), [], {})).rejects.toThrow();
-  await expect(store.createGame({ id: 'g1', roomId: 'r1', state: s3, version: 3 }, viewsOf(s3), [], {})).rejects.toThrow();
-  await expect(store.createGame({ id: 'g9', roomId: 'r1', state: s3, version: 2 }, viewsOf(s3), [], {})).rejects.toThrow('version-mismatch');
+  await expect(store.createGame({ id: 'g9', roomId: 'nope', state: s3, version: 3 }, viewsOf(s3), [], {}, 'playing')).rejects.toThrow();
+  await expect(store.createGame({ id: 'g1', roomId: 'r1', state: s3, version: 3 }, viewsOf(s3), [], {}, 'playing')).rejects.toThrow();
+  await expect(store.createGame({ id: 'g9', roomId: 'r1', state: s3, version: 2 }, viewsOf(s3), [], {}, 'playing')).rejects.toThrow('version-mismatch');
   expect(store.snapshot()).toEqual(before);
 });
 
@@ -224,4 +222,17 @@ test('commitGame upserts views without duplicating rows', async () => {
   const s4 = engineState(4);
   await store.commitGame({ gameId: 'g1', expectedVersion: 3, state: s4, views: viewsOf(s4), log: [] });
   expect(store.snapshot().views).toHaveLength(2);
+});
+
+test('createGame writes nothing and returns wrong-status when the room status differs from the expected one', async () => {
+  const store = new MemoryStore();
+  await store.insertRoom(room());
+  const s = engineState(1);
+  const before = store.snapshot();
+  expect(await store.createGame({ id: 'g1', roomId: 'r1', state: s, version: 1 }, viewsOf(s),
+    [{ seq: 1, forUser: null, text: 'a' }], { status: 'playing', currentGameId: 'g1' }, 'finished')).toBe('wrong-status');
+  expect(store.snapshot()).toEqual(before);
+  expect(await store.createGame({ id: 'g1', roomId: 'r1', state: s, version: 1 }, viewsOf(s),
+    [{ seq: 1, forUser: null, text: 'a' }], { status: 'playing', currentGameId: 'g1' }, 'lobby')).toBe('ok');
+  expect(store.snapshot().rooms[0]?.status).toBe('playing');
 });

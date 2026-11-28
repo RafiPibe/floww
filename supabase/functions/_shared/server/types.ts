@@ -81,17 +81,24 @@ export interface Store {
   deletePlayer(roomId: string, userId: string): Promise<void>;
   getGame(id: string): Promise<GameRow | null>;
   /**
-   * All or nothing: inserts the game, views and log rows and applies the room patch together. Throws when
-   * row.version differs from row.state.version, on an unknown room or duplicate game, on a duplicate log
-   * key (game, seq, forUser), or StoreConflict('code-taken') when the patch duplicates a live code.
+   * All or nothing: inserts the game, views and log rows and applies the room patch together, but only when
+   * the room's current status equals expectedRoomStatus; otherwise it writes nothing and returns
+   * 'wrong-status'. Throws when row.version differs from row.state.version, on an unknown room or duplicate
+   * game, on a duplicate log key (game, seq, forUser), or StoreConflict('code-taken') when the patch
+   * duplicates a live code.
    */
-  createGame(row: GameRow, views: Array<{ userId: string; view: PlayerView }>, log: LogRow[], roomPatch: Partial<RoomRow>): Promise<void>;
+  createGame(
+    row: GameRow,
+    views: Array<{ userId: string; view: PlayerView }>,
+    log: LogRow[],
+    roomPatch: Partial<RoomRow>,
+    expectedRoomStatus: RoomStatus,
+  ): Promise<'ok' | 'wrong-status'>;
   /**
    * All or nothing. Returns 'stale-version' when the stored version differs from expectedVersion or the game
    * does not exist. Throws on a duplicate log key or StoreConflict('code-taken') from the room status change.
    */
   commitGame(commit: GameCommit): Promise<'ok' | 'stale-version'>;
-  lastLogSeq(gameId: string): Promise<number>;
 }
 
 export interface Deps {

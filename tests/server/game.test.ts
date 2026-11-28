@@ -296,3 +296,24 @@ test('a winning move sets room finished', async () => {
   // Moves after the end are refused by the room status check.
   expect(await playMove(d, 'u1', { roomId, expectedVersion: s.version, move: { type: 'end-turn' } })).toEqual({ ok: false, error: 'wrong-status' });
 });
+
+test('playMove rejects a negative expectedVersion as bad-request', async () => {
+  const { store, d, roomId, gameId } = await started(2);
+  const s = stateOf(store, gameId);
+  const move = legalMoves(s, s.turn.player)[0]!;
+  expect(await playMove(d, s.turn.player, { roomId, expectedVersion: -1, move })).toEqual({ ok: false, error: 'bad-request' });
+});
+
+test('startGame gives wrong-status and writes nothing when the room leaves the lobby before the write', async () => {
+  const { store, d, roomId } = await lobby(2);
+  const real = store.createGame.bind(store);
+  store.createGame = async (...args) => {
+    await store.updateRoom(roomId, { status: 'finished' });
+    return real(...args);
+  };
+  expect(await startGame(d, 'u1', { roomId })).toEqual({ ok: false, error: 'wrong-status' });
+  const snap = store.snapshot();
+  expect(snap.games).toHaveLength(0);
+  expect(snap.views).toHaveLength(0);
+  expect(snap.log).toHaveLength(0);
+});
