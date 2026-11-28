@@ -58,6 +58,17 @@ test('Plague at start prompts discard of another card; with none, plague is disc
   expect(P(alone, 'a').hand).toEqual(['k-gold']);
 });
 
+test('Plague answer discards only a chosen card still in front of the player', () => {
+  const s = start(scenario({ inPlay: { a: ['c-plague', 'k-sword', 'k-shield'] }, deck: ['k-gold', 'k-ale'] }));
+  // Simulate the chosen card moving while the prompt is open.
+  P(s, 'a').inPlay = P(s, 'a').inPlay.filter(id => id !== 'k-shield');
+  P(s, 'b').inPlay.push('k-shield');
+  const n = ok(applyMove(s, 'a', { type: 'answer', promptId: s.pending[0]!.id, choice: ['k-shield'] }, 0));
+  expect(P(n, 'b').inPlay).toContain('k-shield');
+  expect(P(n, 'a').inPlay).toEqual(['c-plague', 'k-sword']);
+  expect(countAllCards(n)).toBe(101);
+});
+
 test('order: Plague, then Empty Pockets, then draw', () => {
   const deck = ['k-gold', 'k-ale', 'k-bread', 'k-lute', 'k-crown'];
   const s = start(scenario({ rules: ['r-empty-pockets'], inPlay: { a: ['c-plague', 'k-sword'] }, deck }));

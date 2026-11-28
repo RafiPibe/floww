@@ -58,6 +58,8 @@ registerMoveHandler('use', (s, p, m, now) => {
   if (!s.rules.includes(USE_RULES[m.rule])) return 'rule-not-in-play';
   if (m.rule === 'barter') return useBarter(s, p);
   if (s.turn.usedOnce.includes(m.rule)) return 'once-per-turn-used';
+  // Wandering Bard with no Goals in hand would only waste the use: not a legal move.
+  if (m.rule === 'wandering-bard' && !getPlayer(s, p).hand.some(id => isType(id, 'goal'))) return 'invalid-choice';
   s.turn.usedOnce.push(m.rule);
   return m.rule === 'wandering-bard' ? useWanderingBard(s, p, now) : useFortuneTeller(s, p);
 });
@@ -70,7 +72,7 @@ function useBarter(s: GameState, p: PlayerId): EngineError | null {
   return null;
 }
 
-/** Wandering Bard: choose any number of Goals in hand (0 allowed); the answer discards them and draws as many. */
+/** Wandering Bard: choose any number of Goals in hand (0 allowed); the answer discards them and draws as many. The move handler requires at least one Goal in hand. */
 function useWanderingBard(s: GameState, p: PlayerId, now: number): EngineError | null {
   const goals = getPlayer(s, p).hand.filter(id => isType(id, 'goal'));
   createPrompt(s, {
@@ -80,13 +82,16 @@ function useWanderingBard(s: GameState, p: PlayerId, now: number): EngineError |
   return null;
 }
 
+/** Discards only the chosen Goals still in the player's hand (a late answer may find them moved), and draws as many. */
 registerResume('wandering-bard', (s, pr, choice) => {
-  for (const id of choice) {
+  const hand = getPlayer(s, pr.player).hand;
+  const still = choice.filter(id => hand.includes(id));
+  for (const id of still) {
     removeFromZone(s, id);
     s.discard.push(id);
   }
-  const got = drawCards(s, pr.player, choice.length, 'hand');
-  logDraw(s, pr.player, `${nameOf(s, pr.player)} discarded ${choice.length} ${choice.length === 1 ? 'Goal' : 'Goals'} and drew ${cards(got.length)}`, got);
+  const got = drawCards(s, pr.player, still.length, 'hand');
+  logDraw(s, pr.player, `${nameOf(s, pr.player)} discarded ${still.length} ${still.length === 1 ? 'Goal' : 'Goals'} and drew ${cards(got.length)}`, got);
 });
 
 /**

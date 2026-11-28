@@ -142,6 +142,18 @@ test('Double Quest: third goal asks which old goal to discard', () => {
   expect(countAllCards(m)).toBe(101);
 });
 
+test('Double Quest replacement ignores a chosen goal that is no longer in play', () => {
+  const s = scenario({ rules: ['r-double-quest'], goals: ['g-charge', 'g-the-feast'], hands: { a: ['g-fortress', 'k-sword'] } });
+  const n = ok(applyMove(s, 'a', { type: 'play', card: 'g-fortress' }, 0));
+  // Simulate the chosen goal leaving play while the prompt is open.
+  n.goals = n.goals.filter(g => g !== 'g-the-feast');
+  P(n, 'b').hand.push('g-the-feast');
+  const m = ok(applyMove(n, 'a', { type: 'answer', promptId: n.pending[0]!.id, choice: ['g-the-feast'] }, 0));
+  expect(P(m, 'b').hand).toContain('g-the-feast');
+  expect(m.goals).toEqual(['g-charge', 'g-fortress']);
+  expect(countAllCards(m)).toBe(101);
+});
+
 test('Double Quest with 0 or 1 goals just adds the new goal', () => {
   const one = scenario({ rules: ['r-double-quest'], goals: ['g-charge'], hands: { a: ['g-fortress'] } });
   expect(ok(applyMove(one, 'a', { type: 'play', card: 'g-fortress' }, 0)).goals).toEqual(['g-charge', 'g-fortress']);

@@ -77,9 +77,10 @@ registerPlayHandler('goal', (s, p, id, now) => {
   }, now);
 });
 
+/** Discards the chosen old Goal only if it is still in play (a late answer may find it moved), then adds the new Goal. */
 registerResume('double-quest-replace', (s, pr, choice) => {
   const goal = pr.resume.data.goal as CardId;
-  discard(s, choice[0]!);
+  for (const g of choice.filter(g => s.goals.includes(g))) discard(s, g);
   removeFromZone(s, goal);
   s.goals.push(goal);
 });

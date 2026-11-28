@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { GameState, Move } from '../../supabase/functions/_shared/rules/index.ts';
-import { applyMove, isType } from '../../supabase/functions/_shared/rules/index.ts';
+import { applyMove, isType, legalMoves } from '../../supabase/functions/_shared/rules/index.ts';
 import { countAllCards, scenario } from './helpers.ts';
 
 const P = (s: GameState, id: string) => s.players.find(p => p.id === id)!;
@@ -124,15 +124,26 @@ test('Wandering Bard twice in a turn is rejected', () => {
   expect(err(applyMove(n, 'a', use('wandering-bard'), 0))).toBe('once-per-turn-used');
 });
 
-test('Wandering Bard with no Goals: empty prompt, answering [] spends the use and draws nothing', () => {
+test('Wandering Bard with no Goals in hand is rejected and not offered; the use is not spent', () => {
   const s = scenario({ rules: ['r-wandering-bard'], hands: { a: ['k-sword'] }, deck: ['k-gold'] });
-  const p = ok(applyMove(s, 'a', use('wandering-bard'), 0));
-  expect(p.pending[0]).toMatchObject({ options: [], min: 0, max: 0 });
-  const n = ok(applyMove(p, 'a', { type: 'answer', promptId: p.pending[0]!.id, choice: [] }, 0));
-  expect(P(n, 'a').hand).toEqual(['k-sword']);
-  expect(n.turn.usedOnce).toEqual(['wandering-bard']);
-  expect(err(applyMove(n, 'a', use('wandering-bard'), 0))).toBe('once-per-turn-used');
+  expect(applyMove(s, 'a', use('wandering-bard'), 0)).toEqual({ ok: false, error: 'invalid-choice' });
+  expect(legalMoves(s, 'a')).not.toContainEqual(use('wandering-bard'));
+  expect(s.turn.usedOnce).toEqual([]);
+  const withGoal = scenario({ rules: ['r-wandering-bard'], hands: { a: ['k-sword', 'g-charge'] }, deck: ['k-gold'] });
+  expect(legalMoves(withGoal, 'a')).toContainEqual(use('wandering-bard'));
   expect(err(applyMove(scenario({ hands: { a: ['g-charge'] } }), 'a', use('wandering-bard'), 0))).toBe('rule-not-in-play');
+});
+
+test('Wandering Bard answer discards only chosen Goals still in the hand', () => {
+  const s = scenario({ rules: ['r-wandering-bard'], hands: { a: ['g-charge', 'g-the-feast', 'k-sword'] }, deck: ['k-gold', 'k-ale'] });
+  const p = ok(applyMove(s, 'a', use('wandering-bard'), 0));
+  // Simulate the card leaving the hand while the prompt is open.
+  P(p, 'a').hand = P(p, 'a').hand.filter(id => id !== 'g-charge');
+  P(p, 'b').hand.push('g-charge');
+  const n = ok(applyMove(p, 'a', { type: 'answer', promptId: p.pending[0]!.id, choice: ['g-charge', 'g-the-feast'] }, 0));
+  expect(P(n, 'b').hand).toContain('g-charge');
+  expect(P(n, 'a').hand).toEqual(['k-sword', 'k-gold']);
+  expect(countAllCards(n)).toBe(101);
 });
 
 // --- Fortune Teller --------------------------------------------------------------

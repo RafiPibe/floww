@@ -122,8 +122,10 @@ registerEffect('start-turn', (s, _e, now) => {
   }, now);
 });
 
+/** Discards the chosen card only if it is still in front of the player (a late answer may find it moved). */
 registerResume('plague-discard', (s, pr, choice) => {
-  discardCards(s, choice);
+  const inPlay = getPlayer(s, pr.player).inPlay;
+  discardCards(s, choice.filter(id => inPlay.includes(id) && id !== PLAGUE));
   addLog(s, `${nameOf(s, pr.player)} lost a card to the Plague.`);
 });
 
