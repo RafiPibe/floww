@@ -441,6 +441,46 @@ begin
   if n <> 1 then raise exception 'check 12: host not updated or status changed'; end if;
 end $$;
 
+-- 14 commit_game raises when the new version is not greater than p_expected, and writes nothing ----------
+
+do $$
+declare n int; v int;
+begin
+  select version into v from public.games where id = '22222222-0000-0000-0000-000000000001';
+  begin
+    perform public.commit_game('22222222-0000-0000-0000-000000000001', v, jsonb_build_object('version', v), '[]',
+      '[{"seq": 90, "forUser": null, "text": "same version"}]', null, null, null);
+    raise exception 'check 14: commit with an unchanged version was accepted';
+  exception when raise_exception then
+    if sqlerrm not like 'commit_game: new version%' then raise; end if;
+  end;
+  begin
+    perform public.commit_game('22222222-0000-0000-0000-000000000001', v, jsonb_build_object('version', v - 1), '[]',
+      '[{"seq": 91, "forUser": null, "text": "lower version"}]', null, null, null);
+    raise exception 'check 14: commit with a lower version was accepted';
+  exception when raise_exception then
+    if sqlerrm not like 'commit_game: new version%' then raise; end if;
+  end;
+  select count(*) into n from public.games where id = '22222222-0000-0000-0000-000000000001' and version = v;
+  if n <> 1 then raise exception 'check 14: rejected commit changed the version'; end if;
+  select count(*) into n from public.game_log where game_id = '22222222-0000-0000-0000-000000000001' and seq >= 90;
+  if n <> 0 then raise exception 'check 14: rejected commit wrote log rows'; end if;
+end $$;
+
+-- 15 anon and authenticated have no privileges on the game_log identity sequence -----------------------
+
+do $$
+declare r text; p text;
+begin
+  foreach r in array array['anon', 'authenticated'] loop
+    foreach p in array array['USAGE', 'SELECT', 'UPDATE'] loop
+      if has_sequence_privilege(r, 'public.game_log_id_seq', p) then
+        raise exception 'check 15: % has % on game_log_id_seq', r, p;
+      end if;
+    end loop;
+  end loop;
+end $$;
+
 select 'all backend checks passed' as result;
 
 rollback;
