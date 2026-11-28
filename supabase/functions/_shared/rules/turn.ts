@@ -71,6 +71,21 @@ export function endTurnIfOverPlayLimit(s: GameState): void {
   s.stack.unshift({ t: 'end-turn' });
 }
 
+/**
+ * Spec 7.3: if the current player's Draw number goes up during their play phase (a rule, Fortune's Wheel, or
+ * Keepers turning on Tavern Night or Alms for the Poor), they draw the difference at once. A drop does nothing.
+ * Idempotent: `drawnFromRule` is raised to the new number, so later steps draw nothing more.
+ */
+export function drawIfDrawNumberRaised(s: GameState): void {
+  if (s.ended || s.turn.phase !== 'play') return;
+  const p = s.turn.player;
+  const want = drawCount(s, p);
+  if (want <= s.turn.drawnFromRule) return;
+  const got = drawCards(s, p, want - s.turn.drawnFromRule, 'hand');
+  s.turn.drawnFromRule = want;
+  addLog(s, `${nameOf(s, p)} drew ${got.length} more ${got.length === 1 ? 'card' : 'cards'}.`);
+}
+
 // --- start of turn ---------------------------------------------------------
 
 /** `{ t: 'start-turn' }`: resets the turn for `turn.player`, then Plague, Empty Pockets, and the draw (spec 7.2). */
@@ -179,5 +194,6 @@ registerPlayCheck((s, p) => {
   return lim !== 'all' && s.turn.plays >= lim ? 'no-plays-left' : null;
 });
 
+registerAfterStep(s => drawIfDrawNumberRaised(s));
 registerAfterStep(enforceOffTurnLimits);
 registerAfterStep(s => endTurnIfOverPlayLimit(s));

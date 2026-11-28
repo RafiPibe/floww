@@ -195,3 +195,60 @@ test('Deeds Unbound: must play whole hand, including cards drawn mid-turn', () =
   n = ok(applyMove(n, 'a', { type: 'end-turn' }, 0));
   expect(n.turn.player).toBe('b');
 });
+
+// --- fix round 1 -------------------------------------------------------------
+
+registerEffect('test-remove-dq', (s, _e, now) => { removeRule(s, 'r-double-quest', 'a', now); });
+
+test('Draw number raised by a Keeper (Tavern Night + Ale) draws the difference once', () => {
+  const s = scenario({ rules: ['r-tavern-night'], hands: { a: ['k-ale', 'k-sword'] }, deck: ['k-gold', 'k-bread', 'k-lute'] });
+  s.turn.drawnFromRule = 1;
+  const n = ok(applyMove(s, 'a', { type: 'play', card: 'k-ale' }, 0));
+  expect(P(n, 'a').hand).toEqual(['k-sword', 'k-gold']);
+  expect(n.turn.drawnFromRule).toBe(2);
+  const m = ok(applyMove(n, 'a', { type: 'play', card: 'k-sword' }, 0));
+  expect(P(m, 'a').hand).toEqual(['k-gold']);
+  expect(m.deck).toEqual(['k-bread', 'k-lute']);
+});
+
+test('Draw number lowered by a Keeper (Alms for the Poor turns off) does nothing', () => {
+  const s = scenario({ rules: ['r-alms-for-the-poor'], hands: { a: ['k-sword', 'k-shield'] }, inPlay: { b: ['k-gold'], c: ['k-ale'] }, deck: ['k-bread'] });
+  s.turn.drawnFromRule = 2;
+  const n = ok(applyMove(s, 'a', { type: 'play', card: 'k-sword' }, 0));
+  expect(P(n, 'a').hand).toEqual(['k-shield']);
+  expect(n.turn.drawnFromRule).toBe(2);
+  expect(n.deck).toEqual(['k-bread']);
+});
+
+test('Draw raise does not fire outside the play phase', () => {
+  const s = scenario({ rules: ['r-muster-three'], phase: 'end', deck: ['k-gold'] });
+  s.stack.push({ t: 'test-mark' });
+  runStack(s, 0);
+  expect(P(s, 'a').hand).toEqual([]);
+});
+
+test('Double Quest leaving: no win via goals while the keep prompt is open', () => {
+  const s = scenario({ rules: ['r-double-quest'], goals: ['g-charge', 'g-the-feast'], inPlay: { c: ['k-ale', 'k-bread'] } });
+  s.stack.push({ t: 'test-remove-dq' });
+  runStack(s, 0);
+  expect(s.ended).toBeNull();
+  expect(s.pending).toHaveLength(1);
+  const keepCharge = ok(applyMove(s, 'a', { type: 'answer', promptId: s.pending[0]!.id, choice: ['g-charge'] }, 0));
+  expect(keepCharge.ended).toBeNull();
+  expect(keepCharge.goals).toEqual(['g-charge']);
+  const keepFeast = ok(applyMove(s, 'a', { type: 'answer', promptId: s.pending[0]!.id, choice: ['g-the-feast'] }, 0));
+  expect(keepFeast.winner).toBe('c');
+});
+
+test('Double Quest leaving at the step cap: goals normalised to one', () => {
+  const s = scenario({ rules: ['r-double-quest'], goals: ['g-charge', 'g-the-feast'] });
+  s.turn.steps = 199;
+  s.stack.push({ t: 'test-remove-dq' });
+  runStack(s, 0);
+  expect(s.log.map(l => l.text)).toContain('Turn stopped: too many effects.');
+  expect(s.pending.some(p => p.kind === 'choose-goal-to-keep')).toBe(false);
+  expect(s.goals).toEqual(['g-charge']);
+  expect(s.discard).toContain('g-the-feast');
+  expect(s.turn.player).toBe('b');
+  expect(countAllCards(s)).toBe(101);
+});

@@ -1,10 +1,9 @@
 // New Rules entering and leaving play, and Goals with Double Quest (spec 6.5, 7.3).
 import type { CardId, GameState, PlayerId } from './types.ts';
 import { card } from './cards/index.ts';
-import { drawCards, getPlayer, removeFromZone } from './zones.ts';
-import { drawCount } from './numbers.ts';
+import { removeFromZone } from './zones.ts';
 import { createPrompt } from './prompts.ts';
-import { addLog, registerPlayHandler, registerResume } from './engine.ts';
+import { registerAfterStep, registerPlayHandler, registerResume } from './engine.ts';
 
 export const DOUBLE_QUEST: CardId = 'r-double-quest';
 
@@ -15,8 +14,7 @@ function discard(s: GameState, id: CardId): void {
 
 /**
  * Puts New Rule `id` into play for p. A rule of the same group goes to the discard pile first.
- * Spec 7.3: if the current player's Draw number now exceeds what they drew this turn, they draw the difference.
- * A lower Play number is handled by the after-step check in turn.ts.
+ * A higher Draw number and a lower Play number are handled by after-step hooks in turn.ts.
  */
 export function playNewRule(s: GameState, p: PlayerId, id: CardId, now: number): void {
   const group = card(id).group;
@@ -25,15 +23,6 @@ export function playNewRule(s: GameState, p: PlayerId, id: CardId, now: number):
     if (old !== undefined) removeRule(s, old, p, now);
   }
   s.rules.push(id);
-
-  if (s.turn.phase !== 'play') return;
-  const cur = s.turn.player;
-  const want = drawCount(s, cur);
-  if (want > s.turn.drawnFromRule) {
-    const got = drawCards(s, cur, want - s.turn.drawnFromRule, 'hand');
-    s.turn.drawnFromRule = want;
-    addLog(s, `${getPlayer(s, cur).name} drew ${got.length} more ${got.length === 1 ? 'card' : 'cards'}.`);
-  }
 }
 
 /**
@@ -84,3 +73,15 @@ registerResume('double-quest-replace', (s, pr, choice) => {
   removeFromZone(s, goal);
   s.goals.push(goal);
 });
+
+/**
+ * Safety net for the single goal slot: without Double Quest and with no open choose-goal-to-keep prompt
+ * (for example after the step cap cleared it), only goals[0] stays; the rest go to the discard pile.
+ */
+export function normaliseGoals(s: GameState): void {
+  if (s.rules.includes(DOUBLE_QUEST) || s.goals.length <= 1) return;
+  if (s.pending.some(pr => pr.kind === 'choose-goal-to-keep')) return;
+  for (const g of s.goals.slice(1)) discard(s, g);
+}
+
+registerAfterStep(normaliseGoals);

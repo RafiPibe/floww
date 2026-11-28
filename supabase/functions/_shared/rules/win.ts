@@ -18,9 +18,14 @@ export function meetsGoal(s: GameState, p: PlayerId, goalId: CardId): boolean {
   return keeperCount(s, p) >= req.min;
 }
 
-/** The winner, if any: the current player first, then active players in seat order after them. */
+/**
+ * The winner, if any: the current player first, then active players in seat order after them.
+ * None while a choose-goal-to-keep prompt is open (Double Quest left play with 2 goals).
+ */
 export function checkWin(s: GameState): PlayerId | null {
   if (s.goals.length === 0) return null;
+  // Double Quest left play and the chooser has not picked the goal that stays: no goal is settled yet.
+  if (s.pending.some(pr => pr.kind === 'choose-goal-to-keep')) return null;
   const start = s.players.findIndex(x => x.id === s.turn.player);
   const n = s.players.length;
   for (let k = 0; k < n; k++) {

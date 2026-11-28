@@ -1,6 +1,6 @@
 // Test helpers: build valid GameStates without hand-written objects.
 import type { CardId, GameState, PlayerId, TurnState } from '../../supabase/functions/_shared/rules/types.ts';
-import { ALL_CARD_IDS, BASIC_RULES_ID, card, isType, seedRng } from '../../supabase/functions/_shared/rules/index.ts';
+import { ALL_CARD_IDS, BASIC_RULES_ID, card, drawCount, isType, seedRng } from '../../supabase/functions/_shared/rules/index.ts';
 
 export interface ScenarioSpec {
   players?: PlayerId[];
@@ -16,6 +16,8 @@ export interface ScenarioSpec {
   discard?: CardId[];
   phase?: TurnState['phase'];
   plays?: number;
+  /** Default: in the 'play' phase, the current drawCount (the turn's draw already happened); else 0. */
+  drawnFromRule?: number;
   timer?: number | null;
   seed?: number;
 }
@@ -64,7 +66,7 @@ export function scenario(spec: ScenarioSpec): GameState {
   const deck = spec.deck ? deckTop : [...deckTop, ...rest];
   if (spec.deck) discard.push(...rest);
 
-  return {
+  const s: GameState = {
     version: 0,
     rng: seedRng(spec.seed ?? 1),
     players,
@@ -94,6 +96,8 @@ export function scenario(spec: ScenarioSpec): GameState {
     log: [],
     settings: { turnTimerMs: spec.timer ?? null },
   };
+  s.turn.drawnFromRule = spec.drawnFromRule ?? (s.turn.phase === 'play' ? drawCount(s, turn) : 0);
+  return s;
 }
 
 function allPlaced(s: GameState): CardId[] {
