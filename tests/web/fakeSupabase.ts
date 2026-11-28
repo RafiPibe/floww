@@ -1,5 +1,11 @@
 // A small stand-in for the supabase client module (src/lib/supabase.ts). It records queries, RPC calls,
 // channels and function calls, and lets a test emit realtime events and subscribe statuses.
+//
+// Channels follow realtime-js 2.119.2: channel(topic) returns any channel the socket still holds for that
+// topic, including one that is leaving; subscribe() only joins a closed channel (otherwise it ignores the
+// call and its status callback); removeChannel() marks the channel leaving and resolves only once the
+// server confirms, which a test triggers with confirmRemovals(). Only then is the channel torn down and
+// dropped from the socket.
 
 type Row = Record<string, unknown>;
 type Handler = { type: string; filter: Record<string, string>; cb: (payload: unknown) => void };
@@ -15,7 +21,11 @@ export class FakeChannel {
   handlers: Handler[] = [];
   statusCb: ((status: string) => void) | null = null;
   tracked: unknown[] = [];
+  /** True once removeChannel was called for it. */
   removed = false;
+  /** True once the removal was confirmed and the channel torn down. */
+  tornDown = false;
+  state: 'closed' | 'joined' | 'leaving' = 'closed';
   presence: Record<string, Array<Record<string, unknown>>> = {};
 
   constructor(name: string, opts: unknown) {
@@ -29,8 +39,17 @@ export class FakeChannel {
   }
 
   subscribe(cb?: (status: string) => void): this {
+    if (this.state !== 'closed') return this;
+    this.state = 'joined';
     this.statusCb = cb ?? null;
     return this;
+  }
+
+  teardown(): void {
+    this.tornDown = true;
+    this.state = 'closed';
+    this.handlers = [];
+    this.statusCb = null;
   }
 
   track(payload: unknown): Promise<string> {
@@ -77,7 +96,14 @@ class Fake {
   userId = 'user-me';
   queries: QueryCall[] = [];
   results: Record<string, unknown> = {};
+  /** Every channel ever created, in order. */
   channels: FakeChannel[] = [];
+  /** The channels the socket still holds (joined or leaving), as RealtimeClient.channels. */
+  socketChannels: FakeChannel[] = [];
+  /** Removals waiting for the server to confirm the unsubscribe. */
+  pendingRemovals: Array<() => void> = [];
+  /** When set, every query waits for it before answering. */
+  gate: Promise<void> | null = null;
   rpcCalls: Array<[string, unknown]> = [];
   setAuthCalls: string[] = [];
   invoke: (name: string, opts: { body: unknown }) => Promise<InvokeResult> = async () => ({
@@ -86,13 +112,37 @@ class Fake {
   });
 
   reset(): void {
+    // Settle any unsubscribe still waiting, so no caller waits on it forever.
+    this.confirmRemovals();
     this.userId = 'user-me';
     this.queries = [];
     this.results = {};
     this.channels = [];
+    this.socketChannels = [];
+    this.pendingRemovals = [];
+    this.gate = null;
     this.rpcCalls = [];
     this.setAuthCalls = [];
     this.invoke = async () => ({ data: { ok: true, data: null }, error: null });
+  }
+
+  /** Confirms every pending unsubscribe: those channels are torn down and leave the socket. */
+  confirmRemovals(): void {
+    const pending = this.pendingRemovals;
+    this.pendingRemovals = [];
+    for (const done of pending) done();
+  }
+
+  /** Holds every query until the returned release function is called. */
+  holdQueries(): () => void {
+    let release = () => {};
+    this.gate = new Promise<void>((r) => {
+      release = () => {
+        this.gate = null;
+        r();
+      };
+    });
+    return release;
   }
 
   queriesFor(table: string): QueryCall[] {
@@ -103,7 +153,8 @@ class Fake {
     from: (table: string) => {
       const call: QueryCall = { table, ops: [] };
       this.queries.push(call);
-      const result = () => Promise.resolve({ data: this.results[table] ?? null, error: null });
+      const gate = this.gate ?? Promise.resolve();
+      const result = () => gate.then(() => ({ data: this.results[table] ?? null, error: null }));
       const builder: Record<string, unknown> = {};
       for (const m of ['select', 'eq', 'is', 'neq', 'order', 'limit', 'in']) {
         builder[m] = (...args: unknown[]) => {
@@ -113,20 +164,32 @@ class Fake {
       }
       builder.maybeSingle = () => {
         call.ops.push(['maybeSingle']);
-        const d = this.results[table];
-        return Promise.resolve({ data: Array.isArray(d) ? (d[0] ?? null) : (d ?? null), error: null });
+        return gate.then(() => {
+          const d = this.results[table];
+          return { data: Array.isArray(d) ? (d[0] ?? null) : (d ?? null), error: null };
+        });
       };
       builder.then = (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) => result().then(ok, bad);
       return builder;
     },
     channel: (name: string, opts?: unknown) => {
+      const existing = this.socketChannels.find((c) => c.name === name);
+      if (existing) return existing;
       const ch = new FakeChannel(name, opts);
       this.channels.push(ch);
+      this.socketChannels.push(ch);
       return ch;
     },
     removeChannel: (ch: FakeChannel) => {
       ch.removed = true;
-      return Promise.resolve('ok');
+      ch.state = 'leaving';
+      return new Promise<string>((resolve) => {
+        this.pendingRemovals.push(() => {
+          ch.teardown();
+          this.socketChannels = this.socketChannels.filter((c) => c !== ch);
+          resolve('ok');
+        });
+      });
     },
     rpc: (fn: string, args: unknown) => {
       this.rpcCalls.push([fn, args]);

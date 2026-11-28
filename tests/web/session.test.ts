@@ -8,7 +8,12 @@ vi.mock('../../src/lib/supabase.ts', async () => (await import('./fakeSupabase.t
 
 import { sessionStore } from '../../src/state/session.ts';
 import { callFunction, errorMessage, serverNow, serverOffsetMs } from '../../src/lib/api.ts';
-import { findCurrentRoom, subscribeGame, subscribeLobby } from '../../src/lib/realtime.ts';
+import {
+  findCurrentRoom,
+  reloadGame,
+  subscribeGame as subscribeGameRaw,
+  subscribeLobby as subscribeLobbyRaw,
+} from '../../src/lib/realtime.ts';
 import { startHeartbeat } from '../../src/lib/heartbeat.ts';
 import type { PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
 
@@ -48,14 +53,30 @@ function playerRow(userId: string, seat: number, extra: Record<string, unknown> 
   };
 }
 
+// Channels are shared per topic across the module, so every test stops what it subscribed.
+const stops: Array<() => void> = [];
+function subscribeLobby(roomId: string): () => void {
+  const stop = subscribeLobbyRaw(roomId);
+  stops.push(stop);
+  return stop;
+}
+function subscribeGame(gameId: string): () => void {
+  const stop = subscribeGameRaw(gameId);
+  stops.push(stop);
+  return stop;
+}
+
 beforeEach(() => {
   fake.reset();
   sessionStore.getState().reset();
   sessionStore.getState().setUser('user-me');
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
+  for (const stop of stops.splice(0)) stop();
+  fake.confirmRemovals();
+  await flush();
 });
 
 describe('session store', () => {
@@ -291,6 +312,134 @@ describe('realtime', () => {
     stop();
     await flush();
     expect(fake.channels.every((c) => c.removed)).toBe(true);
+  });
+
+  test('subscribing to the same room right after stop gets a fresh channel, SUBSCRIBED and events', async () => {
+    fake.results.rooms = roomRow();
+    fake.results.room_players = [playerRow('user-me', 0)];
+    const stop1 = subscribeLobby(ROOM);
+    await flush();
+    const first = fake.channels[0]!;
+    first.setStatus('SUBSCRIBED');
+    await flush();
+    stop1();
+    expect(first.state).toBe('leaving');
+
+    // A remount within one round trip: the old channel is still leaving on the socket.
+    const stop2 = subscribeLobby(ROOM);
+    await flush();
+    fake.confirmRemovals();
+    await flush();
+    expect(first.tornDown).toBe(true);
+    expect(fake.channels).toHaveLength(2);
+    const second = fake.channels[1]!;
+    expect(second).not.toBe(first);
+    expect(second.state).toBe('joined');
+
+    fake.queries = [];
+    fake.results.room_players = [playerRow('user-me', 0), playerRow('b', 1)];
+    second.setStatus('SUBSCRIBED');
+    await flush();
+    expect(fake.queriesFor('rooms')).toHaveLength(1);
+    expect(sessionStore.getState().players.map((p) => p.userId)).toEqual(['user-me', 'b']);
+    second.emitChange('room_players', { eventType: 'INSERT', new: playerRow('c', 2) });
+    expect(sessionStore.getState().players.map((p) => p.userId)).toEqual(['user-me', 'b', 'c']);
+    stop2();
+    expect(second.removed).toBe(true);
+  });
+
+  test('subscribing to the same game right after stop gets a fresh channel', async () => {
+    fake.results.player_views = [viewRow(2)];
+    fake.results.game_log = [];
+    const stop1 = subscribeGame(GAME);
+    await flush();
+    fake.channels[0]!.setStatus('SUBSCRIBED');
+    await flush();
+    stop1();
+    const stop2 = subscribeGame(GAME);
+    await flush();
+    fake.confirmRemovals();
+    await flush();
+    expect(fake.channels).toHaveLength(2);
+    const second = fake.channels[1]!;
+    second.setStatus('SUBSCRIBED');
+    await flush();
+    second.emitChange('player_views', { eventType: 'UPDATE', new: viewRow(5) });
+    expect(sessionStore.getState().view?.version).toBe(5);
+    stop2();
+  });
+
+  test('two live subscribers of one room share a channel; stopping one keeps the other', async () => {
+    fake.results.rooms = roomRow();
+    fake.results.room_players = [playerRow('user-me', 0)];
+    const stopA = subscribeLobby(ROOM);
+    const stopB = subscribeLobby(ROOM);
+    await flush();
+    expect(fake.channels).toHaveLength(1);
+    const ch = fake.channels[0]!;
+    ch.setStatus('SUBSCRIBED');
+    await flush();
+
+    stopA();
+    expect(ch.removed).toBe(false);
+    ch.emitChange('room_players', { eventType: 'INSERT', new: playerRow('b', 1) });
+    expect(sessionStore.getState().players.map((p) => p.userId)).toEqual(['user-me', 'b']);
+
+    stopB();
+    expect(ch.removed).toBe(true);
+    // Events that still arrive while the channel is leaving are not applied.
+    ch.emitChange('room_players', { eventType: 'INSERT', new: playerRow('c', 2) });
+    expect(sessionStore.getState().players.map((p) => p.userId)).toEqual(['user-me', 'b']);
+  });
+
+  test('a lobby re-select still in flight after stop does not write the store', async () => {
+    fake.results.rooms = roomRow();
+    fake.results.room_players = [playerRow('user-me', 0)];
+    const stop = subscribeLobby(ROOM);
+    await flush();
+    const ch = fake.channels[0]!;
+    const release = fake.holdQueries();
+    ch.setStatus('SUBSCRIBED');
+    await flush();
+    stop();
+    // Leaving the room clears it from the store.
+    sessionStore.getState().reset();
+    release();
+    await flush();
+    expect(sessionStore.getState().room).toBeNull();
+    expect(sessionStore.getState().players).toEqual([]);
+  });
+
+  test('a game re-select still in flight after stop does not write the store', async () => {
+    fake.results.player_views = [viewRow(4)];
+    fake.results.game_log = [{ game_id: GAME, seq: 1, for_user: null, text: 'Game started.' }];
+    const stop = subscribeGame(GAME);
+    await flush();
+    const release = fake.holdQueries();
+    fake.channels[0]!.setStatus('SUBSCRIBED');
+    await flush();
+    stop();
+    release();
+    await flush();
+    expect(sessionStore.getState().view).toBeNull();
+    expect(sessionStore.getState().log).toEqual([]);
+  });
+
+  test('reloadGame selects my player_views row and applies it through the version guard', async () => {
+    const s = sessionStore.getState();
+    s.setGame(GAME);
+    s.applyView(viewRow(4));
+    fake.results.player_views = [viewRow(9)];
+    await reloadGame(GAME);
+    expect(sessionStore.getState().view?.version).toBe(9);
+    const q = fake.queriesFor('player_views')[0]!;
+    expect(q.ops).toContainEqual(['eq', 'game_id', GAME]);
+    expect(q.ops).toContainEqual(['eq', 'user_id', 'user-me']);
+
+    // An older row (for example a slow replica) never replaces a newer view.
+    fake.results.player_views = [viewRow(7)];
+    await reloadGame(GAME);
+    expect(sessionStore.getState().view?.version).toBe(9);
   });
 
   test('findCurrentRoom picks the newest non-finished room', async () => {
