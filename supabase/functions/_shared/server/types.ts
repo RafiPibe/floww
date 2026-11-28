@@ -98,8 +98,9 @@ export interface Store {
     expectedRoomStatus: RoomStatus,
   ): Promise<'ok' | 'wrong-status'>;
   /**
-   * All or nothing. Returns 'stale-version' when the stored version differs from expectedVersion or the game
-   * does not exist. Throws on a duplicate log key.
+   * All or nothing. Throws, writing nothing, when commit.state.version is not greater than
+   * commit.expectedVersion (checked first, before the stored version). Returns 'stale-version' when the
+   * stored version differs from expectedVersion or the game does not exist. Throws on a duplicate log key.
    */
   commitGame(commit: GameCommit): Promise<'ok' | 'stale-version'>;
 }

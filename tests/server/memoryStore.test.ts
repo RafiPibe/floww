@@ -190,8 +190,24 @@ test('createGame is atomic on failure and checks versions', async () => {
 
 test('commitGame on a missing game is stale-version', async () => {
   const store = new MemoryStore();
-  const s = engineState(1);
+  const s = engineState(2);
   expect(await store.commitGame({ gameId: 'nope', expectedVersion: 1, state: s, views: [], log: [] })).toBe('stale-version');
+});
+
+test('commitGame throws and writes nothing when the new version is not greater than expectedVersion', async () => {
+  const { store } = await seeded();
+  const before = store.snapshot();
+  for (const version of [3, 2]) {
+    const s = engineState(version);
+    await expect(store.commitGame({
+      gameId: 'g1', expectedVersion: 3, state: s, views: viewsOf(s), log: [{ seq: 9, forUser: null, text: 'x' }],
+    })).rejects.toThrow('version-not-increasing');
+  }
+  // The guard runs before the version lookup, as in commit_game, so a stale call with a bad version throws too.
+  const s1 = engineState(1);
+  await expect(store.commitGame({ gameId: 'g1', expectedVersion: 2, state: s1, views: [], log: [] }))
+    .rejects.toThrow('version-not-increasing');
+  expect(store.snapshot()).toEqual(before);
 });
 
 test('getRoomByCode is a plain lookup', async () => {

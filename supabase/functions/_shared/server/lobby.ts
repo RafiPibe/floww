@@ -1,6 +1,6 @@
 // Lobby handlers: create a room, join, leave while in the lobby, and pass the host.
 import { MAX_PLAYERS, TURN_TIMER_OPTIONS } from '../rules/index.ts';
-import { CODE_LENGTH, CONNECTED_MS, normaliseName, sameName } from './codes.ts';
+import { CODE_LENGTH, CONNECTED_MS, hasControlChar, normaliseName, sameName } from './codes.ts';
 import { StoreConflict } from './types.ts';
 import type { Deps, HandlerResult, RoomPlayerRow } from './types.ts';
 import { asRecord, fail } from './util.ts';
@@ -44,6 +44,8 @@ export async function joinRoom(
   if (!b || typeof b.code !== 'string') return fail('bad-request');
   const name = normaliseName(b.name);
   if (name === null) return fail('bad-name');
+  // No room code holds a control character, so such input cannot name a room.
+  if (hasControlChar(b.code)) return fail('not-found');
   const room = await d.store.getRoomByCode(b.code.trim().toUpperCase());
   if (!room) return fail('not-found');
 

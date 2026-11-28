@@ -6,7 +6,8 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import type { RngState } from '../rules/index.ts';
 import { CODE_ALPHABET } from './codes.ts';
 import {
-  BAD_REQUEST, CORS_HEADERS, METHOD_NOT_ALLOWED, SERVER_ERROR, UNAUTHORIZED, bearerToken, randomLetters, replyFor,
+  BAD_REQUEST, CORS_HEADERS, METHOD_NOT_ALLOWED, SERVER_ERROR, UNAUTHORIZED, authFailure, bearerToken, defaultSecret,
+  randomLetters, replyFor,
 } from './httpCore.ts';
 import type { Reply } from './httpCore.ts';
 import { PostgresStore } from './postgresStore.ts';
@@ -20,8 +21,8 @@ function adminClient(): SupabaseClient {
     const url = Deno.env.get('SUPABASE_URL');
     const keys = Deno.env.get('SUPABASE_SECRET_KEYS');
     if (!url || !keys) throw new Error('SUPABASE_URL or SUPABASE_SECRET_KEYS is not set');
-    const secret = (JSON.parse(keys) as Record<string, string>)['default'];
-    if (!secret) throw new Error('SUPABASE_SECRET_KEYS has no default key');
+    const secret = defaultSecret(keys);
+    if (secret === null) throw new Error('SUPABASE_SECRET_KEYS has no default key');
     admin = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
   }
   return admin;
@@ -40,15 +41,13 @@ function seed(): RngState {
 }
 
 /**
- * The user id for a valid user access token (anonymous users included), else null. Auth answers a bad,
- * expired or revoked token with a 4xx; anything else (network, 5xx) is thrown and becomes a 500, so an
- * Auth outage is not reported to clients as a sign-in problem.
+ * The user id for a valid user access token (anonymous users included), else null. A rejected token gives
+ * null; rate limiting, network and 5xx failures are thrown and become a 500 (see authFailure).
  */
 async function userFor(client: SupabaseClient, token: string): Promise<string | null> {
   const { data, error } = await client.auth.getUser(token);
   if (error) {
-    const status = (error as { status?: number }).status;
-    if (status !== undefined && status >= 400 && status < 500) return null;
+    if (authFailure((error as { status?: number }).status) === 'unauthorized') return null;
     throw error;
   }
   return data.user ? data.user.id : null;

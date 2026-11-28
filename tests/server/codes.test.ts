@@ -13,6 +13,16 @@ test('normaliseName trims and bounds', () => {
   expect(normaliseName(undefined)).toBeNull();
 });
 
+test('normaliseName rejects control characters anywhere, even ones trim would remove', () => {
+  for (const c of ['\u0000', '\u0007', '\u001b', '\u001f', '\u007f', '\t', '\n', '\r']) {
+    expect(normaliseName(`A${c}na`)).toBeNull();
+    expect(normaliseName(`Ana${c}`)).toBeNull();
+    expect(normaliseName(`${c}Ana`)).toBeNull();
+  }
+  expect(normaliseName('Ana Bo')).toBe('Ana Bo');
+  expect(normaliseName('Zoë')).toBe('Zoë');
+});
+
 test('code alphabet has no I or O and 24 letters', () => {
   expect(CODE_ALPHABET).toHaveLength(24);
   expect(CODE_ALPHABET).not.toMatch(/[IO]/);

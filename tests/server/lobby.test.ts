@@ -180,3 +180,18 @@ test('join retries the seat when another join takes it first', async () => {
   const res = await joinRoom(d, 'u3', { code, name: 'Cy' });
   expect(res).toEqual({ ok: true, data: { roomId, seat: 2 } });
 });
+
+test('join with control characters in the code is not-found, even around a real code', async () => {
+  const { d, code } = await created();
+  for (const bad of [`${code}\n`, `\t${code}`, `${code}\u0000`, `AB\u007fCDE`]) {
+    expect(await joinRoom(d, 'u2', { code: bad, name: 'Bo' })).toEqual({ ok: false, error: 'not-found' });
+  }
+  expect(await joinRoom(d, 'u2', { code: ` ${code} `, name: 'Bo' })).toMatchObject({ ok: true });
+});
+
+test('create and join reject names with control characters as bad-name', async () => {
+  const { d } = mk();
+  expect(await createRoom(d, 'u1', { name: 'An\u0000a' })).toEqual({ ok: false, error: 'bad-name' });
+  const { d: d2, code } = await created();
+  expect(await joinRoom(d2, 'u2', { code, name: 'Bo\n' })).toEqual({ ok: false, error: 'bad-name' });
+});

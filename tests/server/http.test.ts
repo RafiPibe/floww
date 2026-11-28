@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { CODE_ALPHABET } from '../../supabase/functions/_shared/server/codes.ts';
 import {
-  CORS_HEADERS, SERVER_ERROR, bearerToken, randomLetters, replyFor, statusFor,
+  CORS_HEADERS, SERVER_ERROR, authFailure, bearerToken, defaultSecret, randomLetters, replyFor, statusFor,
 } from '../../supabase/functions/_shared/server/httpCore.ts';
 
 describe('statusFor and replyFor', () => {
@@ -83,5 +83,44 @@ describe('randomLetters', () => {
 
   test('zero letters is the empty string', () => {
     expect(randomLetters(0, CODE_ALPHABET, bytesFrom([0]))).toBe('');
+  });
+});
+
+describe('defaultSecret', () => {
+  test('reads the default key from the JSON object', () => {
+    expect(defaultSecret('{"default":"sb_secret_x","other":"y"}')).toBe('sb_secret_x');
+  });
+
+  test('null when there is no usable default key', () => {
+    expect(defaultSecret('{"other":"y"}')).toBeNull();
+    expect(defaultSecret('{"default":""}')).toBeNull();
+    expect(defaultSecret('{"default":5}')).toBeNull();
+    expect(defaultSecret('["sb_secret_x"]')).toBeNull();
+    expect(defaultSecret('null')).toBeNull();
+  });
+
+  test('malformed JSON throws a fixed message that does not contain the value', () => {
+    const raw = 'sb_secret_SHOULD_NOT_LEAK';
+    let caught: unknown;
+    try {
+      defaultSecret(raw);
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    const err = caught as Error;
+    expect(err.message).toBe('SUPABASE_SECRET_KEYS is not valid JSON');
+    expect(String(err.stack)).not.toContain('SHOULD_NOT_LEAK');
+    expect(err.cause).toBeUndefined();
+  });
+});
+
+describe('authFailure', () => {
+  test('4xx from Auth is unauthorized', () => {
+    for (const status of [400, 401, 403, 404, 422]) expect(authFailure(status)).toBe('unauthorized');
+  });
+
+  test('rate limiting, 5xx and unknown failures are server errors', () => {
+    for (const status of [429, 500, 502, 503, undefined]) expect(authFailure(status)).toBe('server-error');
   });
 });

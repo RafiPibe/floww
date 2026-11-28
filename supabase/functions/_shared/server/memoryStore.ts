@@ -125,6 +125,8 @@ export class MemoryStore implements Store {
   }
 
   async commitGame(commit: GameCommit): Promise<'ok' | 'stale-version'> {
+    // Mirrors commit_game, which checks this before it looks at the stored version.
+    if (!(commit.state.version > commit.expectedVersion)) throw new Error('version-not-increasing');
     if (this.failCommit) {
       this.failCommit = false;
       return 'stale-version';

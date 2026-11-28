@@ -61,3 +61,30 @@ export function randomLetters(n: number, alphabet: string, randomBytes: (count: 
   }
   return out;
 }
+
+/**
+ * The default key from the SUPABASE_SECRET_KEYS JSON object, or null when there is none. Malformed JSON
+ * throws a fixed message with no cause, because a JSON.parse error can quote the input and the input is a
+ * secret.
+ */
+export function defaultSecret(raw: string): string | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error('SUPABASE_SECRET_KEYS is not valid JSON');
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+  const key = (parsed as Record<string, unknown>)['default'];
+  return typeof key === 'string' && key.length > 0 ? key : null;
+}
+
+/**
+ * How to answer when Auth rejects a token check with this HTTP status. A 4xx other than 429 means the token
+ * is bad, expired or revoked (401). Rate limiting, 5xx and failures with no status are server errors (500),
+ * so an Auth problem is not reported to the client as a sign-in problem.
+ */
+export function authFailure(status: number | undefined): 'unauthorized' | 'server-error' {
+  if (status !== undefined && status >= 400 && status < 500 && status !== 429) return 'unauthorized';
+  return 'server-error';
+}
