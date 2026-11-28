@@ -68,6 +68,13 @@ async function select(user, table, cols = '*', filter) {
   return data;
 }
 
+// True when the user gets no rows, either by RLS filtering or by a missing grant (Postgres 42501).
+async function cannotRead(user, table) {
+  const { data, error } = await user.client.from(table).select('*');
+  if (error) return error.code === '42501';
+  return data.length === 0;
+}
+
 function describe(r) {
   return r.ok ? 'ok' : `${r.status} ${r.error}`;
 }
@@ -162,7 +169,7 @@ async function run() {
     check(rows.length === 1 && rows[0].user_id === u.id, `4a ${u.label} reads exactly its own player_views row`, `${rows.length} row(s)`);
     views[u.label] = rows[0];
   }
-  check((await select(A, 'games')).length === 0, '4b A reads 0 rows from games');
+  check(await cannotRead(A, 'games'), '4b A cannot read games (no rows or permission denied)');
   const strView = x => JSON.stringify(views[x.label].view);
   let leak2 = false;
   for (const x of trio) for (const y of trio) {
