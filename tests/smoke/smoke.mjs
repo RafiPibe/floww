@@ -219,10 +219,15 @@ async function run() {
   // 9. Realtime.
   const seenFiltered = [];
   const seenAll = [];
+  // Give Realtime the user's token so the RLS check on each change runs as A, not as anon.
+  const { data: sess } = await A.client.auth.getSession();
+  await A.client.realtime.setAuth(sess.session?.access_token);
+  const systemNotes = [];
   const subscribe = (name, filter, sink) => new Promise((resolve, reject) => {
     const ch = A.client.channel(name).on('postgres_changes',
       { event: '*', schema: 'public', table: 'player_views', ...(filter ? { filter } : {}) },
-      p => sink.push(p));
+      p => sink.push(p))
+      .on('system', {}, m => systemNotes.push(`${name}: ${m?.status ?? ''} ${m?.message ?? ''}`.trim()));
     channels.push(ch);
     const t = setTimeout(() => reject(new Error(`realtime subscribe timeout for ${name}`)), 10000);
     ch.subscribe((status, err) => {
@@ -237,6 +242,9 @@ async function run() {
     fail('9a realtime subscribe', e.message);
   }
   pass('9a realtime subscribed (filtered and unfiltered)');
+  // The server finishes registering postgres_changes a moment after SUBSCRIBED.
+  await sleep(3000);
+  for (const n of systemNotes) console.log(`  info realtime system ${n}`);
 
   // Current state: refresh version and turn player from A's view, then move.
   const cur = await myView(A);
@@ -248,6 +256,7 @@ async function run() {
   check(mv2.r?.ok, '9c move for realtime accepted', mv2.what);
 
   const gotOwn = await waitFor(async () => seenFiltered.some(p => p.eventType === 'UPDATE' || p.eventType === 'INSERT') || null, 10000);
+  if (!gotOwn) for (const n of systemNotes) console.log(`  info realtime system ${n}`);
   check(!!gotOwn, '9d A receives a player_views change on its own row within 10 s', `${seenFiltered.length} event(s)`);
   await sleep(5000);
   const foreign = seenAll.filter(p => (p.new?.user_id ?? p.old?.user_id) !== A.id);
