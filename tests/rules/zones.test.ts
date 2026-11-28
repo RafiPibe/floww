@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 import {
-  activePlayers, applyCreeperPassives, createGame, drawCards, findCard, isType,
+  activePlayers, applyCreeperPassives, createGame, drawCards, findCard, isType, legalMoves,
   nextPlayer, placeCardFor, removeFromZone,
-} from '../../supabase/functions/_shared/rules/index.ts';
+} from '../../supabase/functions/_shared/rules/internal.ts';
 import { cardLocations, countAllCards, scenario, seed4 } from './helpers.ts';
 
 const P = (s: ReturnType<typeof scenario>, id: string) => s.players.find(p => p.id === id)!;
@@ -10,7 +10,8 @@ const P = (s: ReturnType<typeof scenario>, id: string) => s.players.find(p => p.
 test('createGame deals 3 cards to each player and puts no creeper in a hand', () => {
   const s = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], { seed: seed4(1), turnTimerMs: null, now: 0 });
   for (const p of s.players) {
-    expect(p.hand).toHaveLength(3);
+    // The first player has also made the first draw.
+    if (p.id !== s.turn.player) expect(p.hand).toHaveLength(3);
     expect(p.hand.some(id => isType(id, 'creeper'))).toBe(false);
   }
   expect(countAllCards(s)).toBe(101);
@@ -20,23 +21,44 @@ test('createGame deals 3 cards to each player and puts no creeper in a hand', ()
 test('createGame initial state fields', () => {
   const s = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }], { seed: seed4(7), turnTimerMs: 60000, now: 0 });
   expect(s.version).toBe(0);
-  expect(s.stack).toEqual([{ t: 'start-turn' }]);
-  expect(s.pending).toEqual([]);
-  expect(s.nextPromptId).toBe(1);
+  expect(s.stack).toEqual([]);
   expect(s.winner).toBeNull();
   expect(s.ended).toBeNull();
   expect(s.staging).toEqual([]);
   expect(s.resolving).toEqual([]);
   expect(s.settings).toEqual({ turnTimerMs: 60000 });
-  expect(s.turn.phase).toBe('start');
   expect(s.turn.plays).toBe(0);
   expect(s.turn.usedOnce).toEqual([]);
-  expect(s.turn.deadline).toBeNull();
+  expect(s.turn.deadline).toBe(60000); // the first turn has started at `now`
   expect(s.players.map(p => p.id)).toEqual(['a', 'b', 'c']);
   expect(s.deck).not.toContain('basic-rules');
   expect(findCard(s, 'basic-rules')).toEqual({ zone: 'basic' });
   expect(JSON.parse(JSON.stringify(s))).toEqual(s);
   expect([...cardLocations(s).values()].every(n => n === 1)).toBe(true);
+});
+
+test('createGame runs the first start-turn: the game is immediately playable', () => {
+  const pl = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }];
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = createGame(pl, { seed: seed4(seed), turnTimerMs: null, now: 5 });
+    const tp = P(s, s.turn.player);
+    expect(s.stack).toEqual([]);
+    expect(legalMoves(s, s.turn.player).length).toBeGreaterThan(0);
+    if (s.pending.length === 0) {
+      expect(s.turn.phase).toBe('play');
+      expect(tp.hand.length).toBeGreaterThanOrEqual(4); // 3 dealt + 1 drawn
+      for (const p of s.players.filter(x => x.id !== s.turn.player)) expect(p.hand).toHaveLength(3);
+    } else {
+      expect(s.pending.map(pr => pr.kind)).toEqual(['plague-discard']);
+    }
+    // No Creeper passive left unresolved.
+    for (const p of s.players) {
+      expect(p.inPlay.includes('c-taxes') && p.inPlay.includes('k-gold')).toBe(false);
+      expect(p.inPlay.includes('c-curse') && p.inPlay.includes('k-potion')).toBe(false);
+    }
+    expect(s.log.map(l => l.text)).toContain(`${tp.name}'s turn.`);
+    expect(countAllCards(s)).toBe(101);
+  }
 });
 
 test('createGame is deterministic for a seed', () => {

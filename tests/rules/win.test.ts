@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { checkWin, meetsGoal } from '../../supabase/functions/_shared/rules/index.ts';
+import { checkWin, meetsGoal } from '../../supabase/functions/_shared/rules/internal.ts';
 import { scenario } from './helpers.ts';
 
 test('pair goal met', () => expect(checkWin(scenario({ goals: ['g-sword-and-shield'], inPlay: { b: ['k-sword', 'k-shield'] } }))).toBe('b'));

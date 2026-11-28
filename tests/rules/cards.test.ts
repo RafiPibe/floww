@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { CardType } from '../../supabase/functions/_shared/rules/types.ts';
-import { ALL_CARD_IDS, CARDS, card, isType } from '../../supabase/functions/_shared/rules/index.ts';
+import { ALL_CARD_IDS, CARDS, card, isType } from '../../supabase/functions/_shared/rules/internal.ts';
 
 const PREFIX: Record<CardType, string> = {
   basic: 'basic-', keeper: 'k-', creeper: 'c-', goal: 'g-', rule: 'r-', action: 'a-',

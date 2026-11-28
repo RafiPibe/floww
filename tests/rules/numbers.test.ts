@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import {
   drawCount, emptyPocketsCount, handLimit, keeperCount, keeperLimit, num, playLimit,
-} from '../../supabase/functions/_shared/rules/index.ts';
+} from '../../supabase/functions/_shared/rules/internal.ts';
 import { scenario } from './helpers.ts';
 
 test.each([

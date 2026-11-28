@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import type { GameState, Move, PlayerId } from '../../supabase/functions/_shared/rules/types.ts';
 import {
-  applyMove, createGame, isType, legalMoves, removePlayer, resolveTimeout, runStack, toPlayerView,
-} from '../../supabase/functions/_shared/rules/index.ts';
+  applyMove, createGame, isType, legalMoves, removePlayer, resolveTimeout, toPlayerView,
+} from '../../supabase/functions/_shared/rules/internal.ts';
 import { cardLocations, countAllCards, hiddenIdsRegex, legalMovesForAnyone, seed4 } from './helpers.ts';
 
 const MAX_MOVES = 2000;
@@ -44,7 +44,6 @@ function playRandomGame(seed: number, playerCount: number, opts: RunOpts): void 
   const players = Array.from({ length: playerCount }, (_, i) => ({ id: `p${i + 1}`, name: `P${i + 1}` }));
   let now = 1_000_000;
   let s = createGame(players, { seed: seed4(seed), turnTimerMs: opts.timer, now });
-  runStack(s, now); // createGame leaves the first start-turn on the stack for the caller to run
   let step = 0;
   const check = (what: string) => {
     try {

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { GameState, Move } from '../../supabase/functions/_shared/rules/index.ts';
-import { applyMove, isType, legalMoves } from '../../supabase/functions/_shared/rules/index.ts';
+import { applyMove, isType, legalMoves } from '../../supabase/functions/_shared/rules/internal.ts';
 import { countAllCards, scenario } from './helpers.ts';
 
 const P = (s: GameState, id: string) => s.players.find(p => p.id === id)!;

@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 import type { CardId, GameState, Move, PlayerId } from '../../supabase/functions/_shared/rules/index.ts';
 import {
-  ALL_CARD_IDS, applyMove, card, createGame, legalMoves, privateLog, publicLog, removeRule, runStack, toPlayerView,
-} from '../../supabase/functions/_shared/rules/index.ts';
+  ALL_CARD_IDS, applyMove, card, createGame, legalMoves, privateLog, publicLog, removeRule, toPlayerView,
+} from '../../supabase/functions/_shared/rules/internal.ts';
 import { scenario, seed4 } from './helpers.ts';
 
 const ok = (r: ReturnType<typeof applyMove>): GameState => {
@@ -75,7 +75,6 @@ test('publicLog and privateLog: draws are counts in public, names in the drawer\
 function playSeeded(seed: number, players: number, steps: number, onState: (s: GameState) => void): GameState {
   const ids = ['ana', 'ben', 'cy', 'dee', 'eli', 'fay'].slice(0, players);
   let s = createGame(ids.map(id => ({ id, name: id[0]!.toUpperCase() + id.slice(1) })), { seed: seed4(seed), turnTimerMs: null, now: 0 });
-  runStack(s, 0);
   onState(s);
   let r = seed >>> 0; // test-side picker, separate from the game's RNG
   const pickIndex = (n: number) => { r = (Math.imul(r, 1103515245) + 12345) >>> 0; return (r >>> 16) % n; };
@@ -165,4 +164,13 @@ test('legalMoves: Blindfolded Joust offers play-random, not plays; end turn only
   expect(legalMoves(s, 'a')).toEqual([{ type: 'play-random' }, { type: 'use', rule: 'barter' }]);
   const empty = scenario({ hands: { a: [] } });
   expect(legalMoves(empty, 'a')).toEqual([{ type: 'end-turn' }]);
+});
+
+test('index.ts exports only the public API', async () => {
+  const pub = await import('../../supabase/functions/_shared/rules/index.ts');
+  expect(Object.keys(pub).sort()).toEqual([
+    'ALL_CARD_IDS', 'BASIC_RULES_ID', 'CARDS', 'MAX_PLAYERS', 'MIN_PLAYERS', 'OFF_TURN_PROMPT_MS', 'OPENING_HAND',
+    'STEP_CAP', 'TURN_TIMER_OPTIONS', 'applyMove', 'card', 'checkMove', 'createGame', 'isMove', 'legalMoves',
+    'privateLog', 'publicLog', 'removePlayer', 'resolveTimeout', 'toPlayerView',
+  ].sort());
 });

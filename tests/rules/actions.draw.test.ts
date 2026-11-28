@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import type { CardId, GameState, Prompt } from '../../supabase/functions/_shared/rules/index.ts';
 import {
   ACTION_HANDLERS, ALL_CARD_IDS, BASIC_RULES_ID, applyMove, isType, randomAnswer,
-} from '../../supabase/functions/_shared/rules/index.ts';
+} from '../../supabase/functions/_shared/rules/internal.ts';
 import type { ScenarioSpec } from './helpers.ts';
 import { countAllCards, scenario } from './helpers.ts';
 

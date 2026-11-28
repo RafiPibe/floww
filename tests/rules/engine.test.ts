@@ -3,7 +3,7 @@ import type { GameState, Move, Prompt, PromptKind } from '../../supabase/functio
 import {
   ALL_CARD_IDS, applyMove, checkMove, createPrompt, isMove, drawCards, findCard, randInt, randomAnswer,
   registerAfterStep, registerEffect, registerPlayHandler, registerResume, runStack, validateAnswer,
-} from '../../supabase/functions/_shared/rules/index.ts';
+} from '../../supabase/functions/_shared/rules/internal.ts';
 import { countAllCards, scenario } from './helpers.ts';
 
 const P = (s: GameState, id: string) => s.players.find(p => p.id === id)!;

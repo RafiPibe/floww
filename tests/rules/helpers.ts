@@ -1,6 +1,6 @@
 // Test helpers: build valid GameStates without hand-written objects.
 import type { CardId, GameState, Move, PlayerId, RngState, TurnState } from '../../supabase/functions/_shared/rules/types.ts';
-import { ALL_CARD_IDS, BASIC_RULES_ID, card, drawCount, isType, legalMoves, seedRng } from '../../supabase/functions/_shared/rules/index.ts';
+import { ALL_CARD_IDS, BASIC_RULES_ID, card, drawCount, isType, legalMoves, seedRng } from '../../supabase/functions/_shared/rules/internal.ts';
 
 export interface ScenarioSpec {
   players?: PlayerId[];
