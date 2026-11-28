@@ -1,0 +1,87 @@
+import { describe, expect, test } from 'vitest';
+import { CODE_ALPHABET } from '../../supabase/functions/_shared/server/codes.ts';
+import {
+  CORS_HEADERS, SERVER_ERROR, bearerToken, randomLetters, replyFor, statusFor,
+} from '../../supabase/functions/_shared/server/httpCore.ts';
+
+describe('statusFor and replyFor', () => {
+  test('ok is 200 with the data', () => {
+    expect(statusFor({ ok: true, data: { version: 3 } })).toBe(200);
+    expect(replyFor({ ok: true, data: { version: 3 } })).toEqual({ status: 200, body: { ok: true, data: { version: 3 } } });
+  });
+
+  test('stale-version is 409', () => {
+    expect(replyFor({ ok: false, error: 'stale-version' })).toEqual({ status: 409, body: { ok: false, error: 'stale-version' } });
+  });
+
+  test('server-error is 500 and rule or lobby errors are 400', () => {
+    expect(statusFor({ ok: false, error: 'server-error' })).toBe(500);
+    for (const error of ['bad-request', 'not-found', 'not-host', 'room-full', 'wrong-status', 'too-early'] as const) {
+      expect(replyFor({ ok: false, error })).toEqual({ status: 400, body: { ok: false, error } });
+    }
+  });
+
+  test('the generic server error carries no details', () => {
+    expect(SERVER_ERROR).toEqual({ status: 500, body: { ok: false, error: 'server-error' } });
+  });
+
+  test('CORS headers allow any origin, the client headers and POST', () => {
+    expect(CORS_HEADERS['Access-Control-Allow-Origin']).toBe('*');
+    expect(CORS_HEADERS['Access-Control-Allow-Headers']).toBe('authorization, x-client-info, apikey, content-type');
+    expect(CORS_HEADERS['Access-Control-Allow-Methods']).toContain('POST');
+  });
+});
+
+describe('bearerToken', () => {
+  test('reads the token from a Bearer header, any case', () => {
+    expect(bearerToken('Bearer abc.def.ghi')).toBe('abc.def.ghi');
+    expect(bearerToken('bearer   tok ')).toBe('tok');
+  });
+
+  test('null for a missing, empty or other scheme header', () => {
+    expect(bearerToken(null)).toBeNull();
+    expect(bearerToken('')).toBeNull();
+    expect(bearerToken('Bearer')).toBeNull();
+    expect(bearerToken('Bearer ')).toBeNull();
+    expect(bearerToken('Basic abc')).toBeNull();
+    expect(bearerToken('Bearer a b')).toBeNull();
+  });
+});
+
+describe('randomLetters', () => {
+  /** A byte source that replays a fixed list, then repeats its last byte. */
+  const bytesFrom = (list: number[]) => {
+    let i = 0;
+    return (count: number) => Uint8Array.from({ length: count }, () => list[Math.min(i++, list.length - 1)]!);
+  };
+
+  test('maps bytes below the limit to letters', () => {
+    // 24 letters: limit 240. 0 -> A, 23 -> Z, 24 -> A, 239 -> Z.
+    expect(randomLetters(4, CODE_ALPHABET, bytesFrom([0, 23, 24, 239]))).toBe('AZAZ');
+  });
+
+  test('skips bytes at or above the limit', () => {
+    expect(randomLetters(3, CODE_ALPHABET, bytesFrom([240, 255, 1, 250, 2, 3]))).toBe('BCD');
+  });
+
+  test('returns exactly n letters from the alphabet', () => {
+    const real = (count: number) => Uint8Array.from({ length: count }, () => Math.floor(Math.random() * 256));
+    for (let i = 0; i < 200; i++) {
+      const code = randomLetters(5, CODE_ALPHABET, real);
+      expect(code).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/);
+    }
+  });
+
+  test('every byte value below the limit is used, each letter equally often', () => {
+    const counts = new Map<string, number>();
+    const all = Array.from({ length: 256 }, (_, b) => b);
+    const s = randomLetters(240, CODE_ALPHABET, bytesFrom(all));
+    for (const ch of s) counts.set(ch, (counts.get(ch) ?? 0) + 1);
+    expect(counts.size).toBe(24);
+    for (const n of counts.values()) expect(n).toBe(10);
+  });
+
+  test('zero letters is the empty string', () => {
+    expect(randomLetters(0, CODE_ALPHABET, bytesFrom([0]))).toBe('');
+  });
+});

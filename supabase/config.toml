@@ -1,0 +1,29 @@
+# Supabase CLI configuration for the floww project. Only the settings this repository relies on are listed;
+# everything else keeps the CLI defaults.
+project_id = "qwkosdxnppljktjxxpfl"
+
+# The platform JWT check does not accept the new publishable and secret API keys, so it is off for every
+# function. Each function checks the caller's access token itself in _shared/server/http.ts.
+[functions.create-room]
+verify_jwt = false
+
+[functions.join-room]
+verify_jwt = false
+
+[functions.start-game]
+verify_jwt = false
+
+[functions.play-move]
+verify_jwt = false
+
+[functions.claim-timeout]
+verify_jwt = false
+
+[functions.leave-room]
+verify_jwt = false
+
+[functions.remove-player]
+verify_jwt = false
+
+[functions.rematch]
+verify_jwt = false
