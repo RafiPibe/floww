@@ -35,7 +35,10 @@ export function registerEffect(t: string, fn: EffectFn): void { EFFECTS.set(t, f
 /** Registers a prompt resume handler (`Prompt.resume.handler`). A later registration replaces an earlier one. */
 export function registerResume(handler: string, fn: ResumeFn): void { RESUMES.set(handler, fn); }
 
-/** Adds a hook that runs after every step, after Creeper passives and before the win check. Runs in registration order. */
+/**
+ * Adds a hook that runs after every step, after Creeper passives and before the win check. Runs in registration
+ * order. Passives run again after the hooks, so a Creeper a hook draws is settled before the win check.
+ */
 export function registerAfterStep(fn: AfterStepFn): void { AFTER_STEP.push(fn); }
 
 /** Registers how `play-card` plays a Goal, New Rule, or Action. A later registration replaces an earlier one. */
@@ -142,13 +145,15 @@ export function runStack(s: GameState, now: number): void {
 }
 
 /**
- * One engine step's aftermath: Creeper passives, after-step hooks, win check, step count and cap.
+ * One engine step's aftermath: Creeper passives, after-step hooks, Creeper passives again (a hook can draw a
+ * Creeper, for example the draw-raise hook), win check, step count and cap.
  * Exported for timeout.ts and removal.ts, which change the state outside a move.
  */
 export function settle(s: GameState, now: number): void {
   if (s.ended) return;
   applyCreeperPassives(s);
   for (const hook of AFTER_STEP) hook(s, now);
+  applyCreeperPassives(s);
   const w = checkWin(s);
   if (w !== null) {
     s.winner = w;

@@ -190,3 +190,25 @@ test('off-turn keeper limit prompt follows an answered hand limit prompt', () =>
   expect(n.pending).toHaveLength(1);
   expect(n.pending[0]).toMatchObject({ player: 'b', kind: 'discard-to-limit', options: ['k-sword', 'k-shield', 'k-crown'], min: 1, max: 1 });
 });
+
+test('a Creeper drawn by the draw-raise hook gets its passive at once (Taxes + Gold)', () => {
+  const s = scenario({
+    rules: ['r-tavern-night', 'r-two-deeds'], hands: { a: ['k-ale', 'k-sword'] }, inPlay: { a: ['k-gold'] }, deckTop: ['c-taxes', 'k-bread'],
+  });
+  const n = ok(applyMove(s, 'a', { type: 'play', card: 'k-ale' }, 0));
+  expect(P(n, 'a').inPlay).toEqual(['k-ale']);
+  expect(n.discard).toEqual(expect.arrayContaining(['c-taxes', 'k-gold']));
+  expect(P(n, 'a').hand).toEqual(['k-sword', 'k-bread']); // the replacement card
+  expect(countAllCards(n)).toBe(101);
+});
+
+test('a Creeper drawn by the draw-raise hook does not delay the win check (Curse + Potion)', () => {
+  const s = scenario({
+    rules: ['r-tavern-night'], goals: ['g-the-feast'],
+    hands: { a: ['k-ale'] }, inPlay: { a: ['k-potion', 'k-bread'] }, deckTop: ['c-curse'],
+  });
+  const n = ok(applyMove(s, 'a', { type: 'play', card: 'k-ale' }, 0));
+  expect(P(n, 'a').inPlay).not.toContain('c-curse');
+  expect(n.winner).toBe('a');
+  expect(n.ended).toBe('win');
+});
