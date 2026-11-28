@@ -9,7 +9,7 @@ function copy<T>(x: T): T { return JSON.parse(JSON.stringify(x)) as T; }
 
 /**
  * The view for player p. Other hands are counts only, the deck is a count only, and `staging` is shown only to
- * `turn.player`. `myPrompts` are p's open prompts; `waitingOn` lists every player with an open prompt (seat order).
+ * `turn.player`. `myPrompts` are p's open prompts without their resume handler and data; `waitingOn` lists every player with an open prompt (seat order).
  * JSON-only. Throws for an unknown player.
  */
 export function toPlayerView(s: GameState, p: PlayerId): PlayerView {
@@ -30,8 +30,12 @@ export function toPlayerView(s: GameState, p: PlayerId): PlayerView {
       playLimit: playLimit(s, s.turn.player),
       drawCount: drawCount(s, s.turn.player),
       deadline: s.turn.deadline,
+      pausedRemainingMs: s.turn.pausedRemainingMs,
     },
-    myPrompts: copy(s.pending.filter(pr => pr.player === p)),
+    myPrompts: s.pending.filter(pr => pr.player === p).map(pr => ({
+      id: pr.id, kind: pr.kind, options: [...pr.options], min: pr.min, max: pr.max,
+      targets: pr.targets ? [...pr.targets] : null, deadline: pr.deadline,
+    })),
     waitingOn: s.players.filter(x => waiting.has(x.id)).map(x => x.id),
     winner: s.winner,
     ended: s.ended,

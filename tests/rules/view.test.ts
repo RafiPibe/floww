@@ -29,10 +29,24 @@ test('view: turn numbers, prompts, waitingOn', () => {
   expect(va.myPrompts).toEqual([]);
   expect(vb.myPrompts).toHaveLength(1);
   expect(vb.myPrompts[0]!.kind).toBe('choose-goal-to-keep');
+  expect(Object.keys(vb.myPrompts[0]!).sort()).toEqual(['deadline', 'id', 'kind', 'max', 'min', 'options', 'targets']);
+  expect('resume' in vb.myPrompts[0]!).toBe(false);
+  expect(JSON.stringify(vb)).not.toContain('keep-goal');
   expect(va.waitingOn).toEqual(['b']);
-  expect(va.turn).toEqual({ player: 'a', plays: 0, playLimit: 2, drawCount: 1, deadline: null });
+  expect(va.turn).toEqual({ player: 'a', plays: 0, playLimit: 2, drawCount: 1, deadline: null, pausedRemainingMs: null });
   expect(va.me).toBe('a');
   expect(va.version).toBe(s.version);
+});
+
+test('view shows the paused turn timer', () => {
+  const s = scenario({ timer: 60000, hands: { a: ['r-paupers-purse', 'k-sword'], b: ['k-ale', 'k-bread', 'k-lute'] } });
+  s.turn.deadline = 60000;
+  expect(toPlayerView(s, 'b').turn).toMatchObject({ deadline: 60000, pausedRemainingMs: null });
+  const n = ok(applyMove(s, 'a', { type: 'play', card: 'r-paupers-purse' }, 10000));
+  for (const p of ['a', 'b', 'c']) expect(toPlayerView(n, p).turn).toMatchObject({ deadline: null, pausedRemainingMs: 50000 });
+  const pr = n.pending[0]!;
+  const m = ok(applyMove(n, 'b', { type: 'answer', promptId: pr.id, choice: ['k-ale', 'k-bread'] }, 40000));
+  expect(toPlayerView(m, 'a').turn).toMatchObject({ deadline: 90000, pausedRemainingMs: null });
 });
 
 test('staging only visible to turn player', () => {

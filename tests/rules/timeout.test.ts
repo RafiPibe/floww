@@ -174,3 +174,30 @@ test('resolveTimeout does nothing after the game ended', () => {
   s.ended = 'win';
   expect(resolveTimeout(s, 5000)).toBeNull();
 });
+
+test('off-turn timeout answers only late prompts: the turn player\'s open prompt is left alone', () => {
+  const s = scenario({
+    timer: 60000,
+    rules: ['r-paupers-purse'],
+    hands: { a: ['a-peasant-revolt', 'k-sword', 'k-shield', 'k-gold'], b: ['k-ale', 'k-bread', 'k-lute'] },
+  });
+  s.turn.deadline = 60000;
+  const n = ok(applyMove(s, 'a', { type: 'play', card: 'a-peasant-revolt' }, 1000));
+  expect(n.pending.map(p => [p.id, p.player, p.kind, p.deadline])).toEqual([
+    [1, 'a', 'choose-player', null],
+    [2, 'b', 'discard-to-limit', 61000],
+  ]);
+  const pa = n.pending[0]!;
+  const t = resolveTimeout(n, 61000)!;
+  expect(t.pending).toEqual([pa]); // a's prompt still open and unchanged
+  expect(P(t, 'b').hand).toHaveLength(1); // b's prompt resolved from b's own hand
+  expect(P(t, 'a').hand).toEqual(['k-sword', 'k-shield', 'k-gold']);
+  // The timer was paused by b's prompt only (a's own prompt does not pause it). With b's prompt gone it runs
+  // again with the 59000 ms left at the pause; the turn is not forced to end.
+  expect(n.turn.pausedRemainingMs).toBe(59000);
+  expect(t.turn.player).toBe('a');
+  expect(t.turn.deadline).toBe(61000 + 59000);
+  expect(t.turn.pausedRemainingMs).toBeNull();
+  expect(resolveTimeout(t, 61000)).toBeNull();
+  expect(countAllCards(t)).toBe(101);
+});

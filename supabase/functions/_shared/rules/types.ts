@@ -95,6 +95,17 @@ export type EngineError =
 
 export type MoveResult = { ok: true; state: GameState } | { ok: false; error: EngineError };
 
+/** A prompt as its player sees it: no resume handler or data. `targets` is null except for assign-cards. */
+export interface PromptView {
+  id: number;
+  kind: PromptKind;
+  options: string[];
+  min: number;
+  max: number;
+  targets: PlayerId[] | null;
+  deadline: number | null;
+}
+
 export interface PlayerView {
   me: PlayerId;
   hand: CardId[];
@@ -104,8 +115,9 @@ export interface PlayerView {
   deckCount: number;
   discard: CardId[];
   staging: CardId[] | null;     // only for turn.player, else null
-  turn: { player: PlayerId; plays: number; playLimit: number | 'all'; drawCount: number; deadline: number | null };
-  myPrompts: Prompt[];
+  /** deadline is null while paused; pausedRemainingMs is the frozen time left then (null when not paused). */
+  turn: { player: PlayerId; plays: number; playLimit: number | 'all'; drawCount: number; deadline: number | null; pausedRemainingMs: number | null };
+  myPrompts: PromptView[];
   waitingOn: PlayerId[];
   winner: PlayerId | null;
   ended: GameState['ended'];

@@ -1,5 +1,5 @@
 // Turn timer pause and timeouts (spec 8.3 "Timeouts", 8.6).
-import type { GameState, Move, PlayerId } from './types.ts';
+import type { GameState, Move, PlayerId, Prompt } from './types.ts';
 import { getPlayer } from './zones.ts';
 import { randInt } from './rng.ts';
 import { randomAnswer } from './prompts.ts';
@@ -51,9 +51,9 @@ function must(r: ReturnType<typeof applyMove>, what: string): GameState {
   return r.state;
 }
 
-/** Answers the first open prompt (lowest id) with a random valid answer. */
-function answerFirst(s: GameState, now: number): GameState {
-  const pr = [...s.pending].sort((x, y) => x.id - y.id)[0]!;
+/** Answers the lowest-id prompt in `from` with a random valid answer. */
+function answerFirst(s: GameState, from: Prompt[], now: number): GameState {
+  const pr = [...from].sort((x, y) => x.id - y.id)[0]!;
   const choice = randomAnswer(s, pr);
   return must(applyMove(s, pr.player, { type: 'answer', promptId: pr.id, choice }, now), `answer to prompt ${pr.id}`);
 }
@@ -73,7 +73,8 @@ function forcedMove(s: GameState, p: PlayerId): Move | null {
 
 /**
  * Resolves passed deadlines (spec 8.3). Returns null when no deadline has passed (or the game is over).
- * 1. Each open prompt past its own deadline is answered with `randomAnswer`, and the game continues.
+ * 1. Each open prompt past its own deadline (and only those: the turn player's own prompts have no deadline
+ *    and stay open) is answered with `randomAnswer`, lowest id first, and the game continues.
  * 2. If the turn deadline has passed: every open prompt is answered at random, the stack runs with random
  *    answers, random legal cards are played until the plays are done or the hand is empty, and the turn ends
  *    (limit discards answered at random). Stops when the next turn has started or the game is over.
@@ -84,12 +85,12 @@ export function resolveTimeout(s: GameState, now: number): GameState | null {
   if (late(s, now).length === 0 && !turnOverdue(s, now)) return null;
 
   let n: GameState = JSON.parse(JSON.stringify(s));
-  for (let i = 0; i < TIMEOUT_LOOP_CAP && !n.ended && late(n, now).length > 0; i++) n = answerFirst(n, now);
+  for (let i = 0; i < TIMEOUT_LOOP_CAP && !n.ended && late(n, now).length > 0; i++) n = answerFirst(n, late(n, now), now);
 
   if (!n.ended && turnOverdue(n, now)) {
     for (let i = 0; i < TIMEOUT_LOOP_CAP && !n.ended && turnOverdue(n, now); i++) {
       if (n.pending.length > 0) {
-        n = answerFirst(n, now);
+        n = answerFirst(n, n.pending, now);
         continue;
       }
       const p = n.turn.player;
