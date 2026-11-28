@@ -29,6 +29,11 @@ to the providers page of the dashboard. The docs recommend enabling CAPTCHA to p
 users are never cleaned up automatically; the same page gives a SQL statement that deletes anonymous
 users older than 30 days.
 
+Optional, manual: turn on CAPTCHA protection for sign-ins (Dashboard, Authentication, Attack Protection)
+to slow down scripted sign-ups. The backend's own guard is small: a user may be a member (row not left) of
+at most 3 rooms that are not finished, and `create-room` or `join-room` (for a new member) beyond that
+returns `too-many-rooms`. Two creates at the same instant can both pass the check; that is accepted.
+
 ## Calling a function
 
 Every function is `POST` with a JSON body and these headers:
@@ -59,7 +64,11 @@ Success: `{ "ok": true, "data": ... }`. Failure: `{ "ok": false, "error": "<code
 
 Server errors: `bad-request`, `not-found`, `not-a-member`, `not-host`, `room-full`, `name-taken`,
 `bad-name`, `wrong-status`, `not-enough-players`, `stale-version`, `not-gone`, `too-early`,
-`server-error`. Also `unauthorized` and `method-not-allowed` from the HTTP layer.
+`too-many-rooms`, `server-error`.
+
+- `too-many-rooms`: `create-room`, or `join-room` for a room the user is not in yet, when the user is
+  already in 3 rooms that are not finished. Leave one first.
+- `wrong-status` from `join-room` also covers a game that started while the join was in flight. Also `unauthorized` and `method-not-allowed` from the HTTP layer.
 
 Engine errors (from `play-move`): `game-over`, `not-your-turn`, `card-not-in-hand`, `must-answer-prompt`,
 `prompt-not-found`, `invalid-choice`, `plays-remaining`, `no-plays-left`, `rule-not-in-play`,
@@ -73,7 +82,7 @@ All room ids are UUIDs. `version` is the game version number.
 | --- | --- | --- |
 | `create-room` | `{ name: string, turnTimerMs?: null \| 60000 \| 120000 }` | `{ roomId, code, seat: 0 }` |
 | `join-room` | `{ code: string, name: string }` | `{ roomId, seat }` |
-| `start-game` | `{ roomId }` (host only, room in `lobby`) | `{ gameId, version }` |
+| `start-game` | `{ roomId, turnTimerMs?: null \| 60000 \| 120000 }` (host, room in `lobby`) | `{ gameId, version }` |
 | `play-move` | `{ roomId, expectedVersion: int, move }` | `{ version }` |
 | `claim-timeout` | `{ roomId }` | `{ version }` |
 | `leave-room` | `{ roomId }` | `{ left: true }` |
@@ -88,7 +97,16 @@ Notes:
 - `claim-timeout` returns `too-early` until a turn or prompt deadline has passed.
 - `remove-player` only works on a player who has been silent for over 10 minutes (`not-gone` otherwise) and
   needs the caller to have sent a heartbeat in the last 45 seconds.
-- `rematch` can also be called by any member when the host has left. It needs 2 to 6 players still in the room.
+- `start-game` takes an optional `turnTimerMs`. It is the only way to change the timer after the room was
+  created; when given it replaces the room's setting, and when left out the room's setting is used.
+- `start-game` and `rematch` are for the host. When the host's row has left, is missing, or has not sent a
+  heartbeat for over 45 seconds, the player the host role would pass to (the next connected seat after the
+  host, wrapping; failing that, the next seat) may call them instead and becomes host. Anyone else gets
+  `not-host`. `rematch` needs 2 to 6 players still in the room.
+- `leave-room` in the lobby deletes the caller's row in one transaction with the host hand-over. If the game
+  starts at the same moment, the leave is applied to the new game instead (the player is removed from it).
+- `remove-player` also accepts, with no 10 minute wait, a target the game still lists as active whose room
+  row has left or is missing. Two players removing the same target at once both get `ok`.
 - `join-room` for a player already in the room is idempotent and returns the existing seat.
 
 ## What clients read
@@ -106,9 +124,33 @@ deck and every hand. The advisor reports this as an INFO item and it is intended
 
 ### Realtime
 
-`player_views` and `game_log` are in the `supabase_realtime` publication. Subscribe to postgres changes on
-those two tables filtered by game id. `player_views.version` rises with every commit, so a client can drop
-out of order events. On reconnect, re-select both tables.
+Four tables are in the `supabase_realtime` publication: `rooms`, `room_players`, `player_views` and
+`game_log`. Realtime applies the same select policies, so a client only gets rows it could select.
+
+- Lobby: subscribe to `rooms` filtered by `id=eq.<roomId>` and `room_players` filtered by
+  `room_id=eq.<roomId>`. INSERT and UPDATE events carry the whole row. DELETE events (a player leaving the
+  lobby) carry only the primary key, `room_id` and `user_id`, because the tables keep the default replica
+  identity. Postgres cannot check RLS for a deleted row, so a DELETE event can reach any subscriber whose
+  filter matches; it reveals only those two ids.
+- Game: subscribe to `player_views` and `game_log` filtered by game id. `player_views.version` rises with
+  every commit, so a client can drop out of order events.
+- On reconnect, re-select every table you listen to.
+
+### Finding the current room after a reload
+
+Select the caller's `room_players` rows with `user_id = <me>` and `left_at is null`, joined to `rooms`
+where `status <> 'finished'`; if there are several, the one with the latest `rooms.created_at` wins. With
+supabase-js:
+
+```js
+const { data } = await supabase
+  .from('room_players')
+  .select('room_id, seat, rooms!inner(id, code, status, host_id, current_game_id, created_at)')
+  .eq('user_id', me)
+  .is('left_at', null)
+  .neq('rooms.status', 'finished');
+const current = data?.sort((a, b) => b.rooms.created_at.localeCompare(a.rooms.created_at))[0];
+```
 
 ### Heartbeat
 
@@ -116,18 +158,30 @@ out of order events. On reconnect, re-select both tables.
 room is open (`supabase.rpc('heartbeat', { p_room: roomId })`). It updates `room_players.last_seen`, which
 the server uses to hand over the host role and to allow `remove-player`.
 
+The online dot next to a name should come from Realtime Presence on the room channel (each client tracks
+itself on `room:<roomId>`), which reacts within seconds. `last_seen` is coarse (one write every 20
+seconds) and should drive only the Remove button: show it for a player whose `last_seen` is more than
+10 minutes old.
+
 ## Redeploying
 
-The MCP deploy tool takes inline files only, so each function is bundled into one self-contained file.
+Primary route, the Supabase CLI with an access token (`SUPABASE_ACCESS_TOKEN` or `npx supabase login`),
+from the repo root:
 
-1. From the repo root run `bash scripts/bundle-functions.sh`. It runs esbuild and writes
-   `dist/functions/<name>/index.js` for each function (`dist` is git-ignored).
-2. Deploy each bundle with the Supabase MCP `deploy_edge_function`: entrypoint `index.js`, `verify_jwt` false,
-   one file named `index.js` holding the bundle. Or use the CLI with an access token:
-   `supabase functions deploy --project-ref qwkosdxnppljktjxxpfl --no-verify-jwt`. The CLI reads
-   `supabase/config.toml` and bundles itself, so step 1 is not needed for it.
+```
+npx supabase functions deploy --project-ref qwkosdxnppljktjxxpfl --use-api
+```
 
-Every function must keep `verify_jwt = false`, both in `supabase/config.toml` and when deployed.
+It deploys every function under `supabase/functions`, reads `verify_jwt = false` for each from
+`supabase/config.toml`, and bundles on the server (`--use-api`), so no Docker is needed.
+
+Fallback, when the CLI is not available: run `bash scripts/bundle-functions.sh`, which writes
+`dist/functions/<name>/index.js` with esbuild (`dist` is git-ignored), and deploy each bundle with the
+Supabase MCP `deploy_edge_function`: entrypoint `index.js`, `verify_jwt` false, one file named `index.js`
+holding the bundle.
+
+Every function must keep `verify_jwt = false`, both in `supabase/config.toml` and when deployed. Apply
+database migrations before deploying functions that depend on them.
 
 ## Free plan limits
 
@@ -162,10 +216,16 @@ Resume project (labelled Restore on some screens) and confirm. This works for up
 Opening the project in the Dashboard, or a handful of requests a day, counts as activity. Do not pause,
 restore or delete any other project in the account while doing this.
 
-## Advisor results (2026-11-28)
+## Advisor results (2026-11-29)
 
-Security: one INFO, `rls_enabled_no_policy` on `public.games`. Intended: `games` holds hidden state and
-must be unreadable by clients; only the functions (service role) touch it.
+Security:
 
-Performance: two INFO items, unused indexes `games_room_id_idx` and `rooms_current_game_id_idx`. They are
-unused only because there is no traffic yet. They back foreign keys, so keep them.
+- INFO `rls_enabled_no_policy` on `public.games`. Intended: `games` holds hidden state and must be
+  unreadable by clients; only the functions (service role) touch it.
+- WARN `auth_allow_anonymous_sign_ins` on `rooms`, `room_players`, `player_views` and `game_log`. Intended:
+  every player is an anonymous user, and each policy still limits rows to the caller's own rooms or views.
+- WARN `auth_leaked_password_protection`. Not relevant: players never set a password.
+
+Performance: INFO items for unused indexes (`games_room_id_idx`, `rooms_current_game_id_idx`, and
+`room_players_user_id_idx` once added). They are unused only because there is little traffic. They back
+foreign keys or the per-user room count, so keep them.
