@@ -116,19 +116,21 @@ export function Card({ id, size, onActivate, disabledReason, className, style }:
       <>
         <Icon k={face.icons[0]!} color="#FFF8E8" size={18} strokeWidth={3} />
         <span>{def.name}</span>
+        <span className="fl-chip__type">{typeLabel(def.type)}</span>
       </>
     );
+    const chipName = `${def.name}, ${typeLabel(def.type)}`;
     body = interactive
-      ? <button className={['fl-chip', className].filter(Boolean).join(' ')} style={chipStyle} {...buttonProps}>{inner}</button>
-      : <span className={['fl-chip', className].filter(Boolean).join(' ')} style={chipStyle} title={`${def.name} (${typeLabel(def.type)})`}>{inner}</span>;
+      ? <button className={['fl-chip', className].filter(Boolean).join(' ')} style={chipStyle} aria-label={chipName} {...buttonProps}>{inner}</button>
+      : <span role="group" aria-label={chipName} className={['fl-chip', className].filter(Boolean).join(' ')} style={chipStyle}>{inner}</span>;
   } else {
     const width = WIDTH[size];
-    const isObject = def.type === 'keeper' || def.type === 'creeper';
+    const isObject = def.type === 'keeper';
     const textLen = face.text.reduce((n, p) => n + p.t.length, 0);
     const long = textLen > (isObject ? LONG_FLAVOUR : LONG_EFFECT);
     const textClass = ['fl-card__text', isObject && 'fl-card__text--flavour', long && 'fl-card__text--long']
       .filter(Boolean).join(' ');
-    const lines = isObject ? (size === 'small' ? 3 : 4) : 3;
+    const lines = isObject ? (size === 'small' ? 3 : 4) : (long ? 4 : 3);
     const cardStyle = { ...vars, '--w': `${width}px`, ...style } as CSSProperties;
     const inner = (
       <>

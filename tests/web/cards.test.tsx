@@ -30,16 +30,45 @@ describe('card faces', () => {
     }
   });
 
-  test('keepers and creepers show one own icon and a plain line from the card data', () => {
+  test('keepers show one own icon and their plain line from the card data', () => {
     for (const id of ALL_CARD_IDS) {
       const def = CARDS[id]!;
-      if (def.type !== 'keeper' && def.type !== 'creeper') continue;
+      if (def.type !== 'keeper') continue;
       const face = FACES[id]!;
       expect(face.icons, id).toEqual([id.slice(2)]);
       expect(face.text, id).toHaveLength(1);
       expect(face.text[0]!.type, id).toBeUndefined();
       expect(def.text.startsWith(face.text[0]!.t), id).toBe(true);
     }
+  });
+
+  test('creepers show their own icon and a short, complete effect', () => {
+    const plain = (id: string) => FACES[id]!.text.map(p => p.t).join('');
+    for (const id of ['c-plague', 'c-taxes', 'c-dragon', 'c-curse']) {
+      expect(FACES[id]!.icons, id).toEqual([id.slice(2)]);
+    }
+    expect(plain('c-plague')).toBe('Turn start: discard another Keeper or Creeper, else the Plague');
+    expect(plain('c-taxes')).toBe('With Gold: both discarded');
+    expect(plain('c-dragon')).toBe('No effect; Slay the Dragon needs it');
+    expect(plain('c-curse')).toBe('With Potion: Curse discarded');
+    expect(FACES['c-taxes']!.text).toContainEqual({ t: 'Gold', type: 'keeper' });
+    expect(FACES['c-dragon']!.text).toContainEqual({ t: 'Slay the Dragon', type: 'goal' });
+  });
+
+  test('faces print no numeral the engine writes as a word (Fortune\'s Wheel convention)', () => {
+    const digits = (s: string) => new Set(s.match(/\d+/g) ?? []);
+    for (const id of ALL_CARD_IDS) {
+      const face = FACES[id]!;
+      const engine = digits(CARDS[id]!.text);
+      const shown = digits(face.text.map(p => p.t).join('') + ' ' + (face.badge ?? ''));
+      for (const d of shown) expect(engine.has(d), `${id} shows ${d}`).toBe(true);
+    }
+    const plain = (id: string) => FACES[id]!.text.map(p => p.t).join('');
+    expect(plain('a-feast-for-all')).toBe('Draw one per player, give one to each');
+    expect(plain('a-royal-bounty')).toBe('Draw 3, play 2, discard the rest');
+    expect(plain('a-scouting-party')).toBe('Draw 2, play them all');
+    expect(plain('r-fortune-teller')).toBe("Once a turn: play the deck's top card free");
+    expect(plain('a-sleight-of-hand')).toBe('Take a card in play into your hand (Creeper: in front of you)');
   });
 
   test('goal faces list exactly the cards the goal needs, in its order', () => {
@@ -108,9 +137,9 @@ describe('Card component', () => {
     expect(screen.getByText(CARDS['a-fair-trade']!.text)).toBeInTheDocument();
   });
 
-  test('the real art slot finds no files yet and returns null', async () => {
+  test('the real art slot returns null for an id with no art file', async () => {
     const real = await vi.importActual<typeof import('../../src/cards/art.ts')>('../../src/cards/art.ts');
-    expect(real.artFor('k-sword')).toBeNull();
+    expect(real.artFor('no-such-card')).toBeNull();
   });
 
   test('Card shows an art file instead of icons when artFor returns one', () => {
@@ -144,9 +173,21 @@ describe('Card component', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  test('chip shows the icon and name; CardBack renders', () => {
-    render(<><Card id="c-plague" size="chip" /><CardBack size="small" /></>);
-    expect(screen.getByText('Plague')).toBeInTheDocument();
+  test('creeper face text uses effect styling, not flavour italics', () => {
+    render(<Card id="c-plague" size="hand" />);
+    const text = screen.getByText(/Turn start/).parentElement!;
+    expect(text.className).toContain('fl-card__text');
+    expect(text.className).not.toContain('fl-card__text--flavour');
+    expect(screen.getByText('Creeper', { selector: '.fl-card__word' })).toHaveStyle({ color: typeTextColor('creeper') });
+  });
+
+  test('chips show the type word and carry it in their accessible name', () => {
+    render(<><Card id="c-plague" size="chip" /><Card id="r-small-keep" size="chip" onActivate={() => {}} /><CardBack size="small" /></>);
+    const plague = screen.getByRole('group', { name: 'Plague, Creeper' });
+    expect(within(plague).getByText('Plague')).toBeInTheDocument();
+    expect(within(plague).getByText('Creeper')).toBeVisible();
+    const btn = screen.getByRole('button', { name: 'Small Keep, New Rule' });
+    expect(within(btn).getByText('New Rule')).toBeInTheDocument();
     expect(screen.getByTestId('card-back')).toBeInTheDocument();
   });
 });

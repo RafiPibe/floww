@@ -135,7 +135,8 @@ button.fl-chip[aria-disabled='true'] {
 }
 
 .fl-card__text--long {
-  font-size: max(11px, calc(var(--w) / 11.2));
+  font-size: max(11px, calc(var(--w) / 12.5));
+  line-height: 1.12;
 }
 
 .fl-card__text--flavour {
@@ -187,6 +188,17 @@ button.fl-chip[aria-disabled='true'] {
 
 button.fl-chip {
   min-height: 44px;
+}
+
+/* The type word in a chip, so the type is never shown by color alone. */
+.fl-chip__type {
+  margin-left: 2px;
+  padding-left: 6px;
+  border-left: 1px solid rgba(255, 248, 232, 0.55);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 /* Tooltip for a disabled card: shows on hover and on keyboard focus. */
@@ -246,9 +258,12 @@ button.fl-chip {
   text-overflow: ellipsis;
 }
 
-.fl-card--small .fl-card__text,
-.fl-card--small .fl-card__text--long {
+.fl-card--small .fl-card__text {
   font-size: 11.5px;
+}
+
+.fl-card--small .fl-card__text--long {
+  font-size: 11px;
 }
 
 .fl-card--small .fl-card__text--flavour {

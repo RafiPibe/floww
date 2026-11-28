@@ -29,14 +29,8 @@ function iconOf(id: CardId): IconKey {
   return key as IconKey;
 }
 
-const CREEPER_SUFFIX = ' You cannot win while you have this, unless the Goal names it.';
-
-function objectFace(id: CardId): Face {
-  const def = CARDS[id]!;
-  const line = def.type === 'creeper' && def.text.endsWith(CREEPER_SUFFIX)
-    ? def.text.slice(0, -CREEPER_SUFFIX.length)
-    : def.text;
-  return { icons: [iconOf(id)], text: [P(line)] };
+function keeperFace(id: CardId): Face {
+  return { icons: [iconOf(id)], text: [P(CARDS[id]!.text)] };
 }
 
 function goalFace(id: CardId): Face {
@@ -54,6 +48,12 @@ function goalFace(id: CardId): Face {
 
 const HANDWRITTEN: Record<CardId, Face> = {
   'basic-rules': { icons: ['charter'], text: [P('Draw 1, Play 1')] },
+
+  // Creepers: a short effect, so small cards never cut the rule off.
+  'c-plague': { icons: ['plague'], text: [P('Turn start: discard another '), K('Keeper'), P(' or '), C('Creeper'), P(', else the Plague')] },
+  'c-taxes': { icons: ['taxes'], text: [P('With '), K('Gold'), P(': both discarded')] },
+  'c-dragon': { icons: ['dragon'], text: [P('No effect; '), G('Slay the Dragon'), P(' needs it')] },
+  'c-curse': { icons: ['curse'], text: [P('With '), K('Potion'), P(': Curse discarded')] },
 
   // New Rules. Badges are totals; "+1" only on bonus rules.
   'r-muster-two': { icons: ['draw'], badge: '2', text: [P('Draw 2')] },
@@ -74,12 +74,12 @@ const HANDWRITTEN: Record<CardId, Face> = {
   'r-alms-for-the-poor': { icons: ['draw'], badge: '+1', text: [P('Fewest '), K('Keepers'), P(': draw +1')] },
   'r-tavern-night': { icons: ['draw', 'play'], badge: '+1', text: [P('Anyone has '), K('Ale'), P(' or '), K('Lute'), P(': draw +1, play +1')] },
   'r-empty-pockets': { icons: ['draw'], badge: '3', text: [P('Start empty-handed: draw 3 more')] },
-  'r-fortunes-wheel': { icons: ['wheel'], text: [P('Numbers on '), R('New Rules'), P(' and '), A('Actions'), P(' go up 1')] },
+  'r-fortunes-wheel': { icons: ['wheel'], text: [P('Numbers on '), R('New Rules'), P(' and '), A('Actions'), P(' count one higher')] },
   'r-double-quest': { icons: ['quest'], iconColor: 'goal', text: [P('Two '), G('Goals'), P(' in play; meet either')] },
   'r-blindfolded-joust': { icons: ['random'], text: [P('First play each turn is random')] },
   'r-barter': { icons: ['scales'], text: [P('Trade unused plays for draws, end turn')] },
   'r-wandering-bard': { icons: ['redraw'], text: [P('Once a turn: trade hand '), G('Goals'), P(' for cards')] },
-  'r-fortune-teller': { icons: ['crystal'], text: [P("Once a turn: play the deck's top card")] },
+  'r-fortune-teller': { icons: ['crystal'], text: [P("Once a turn: play the deck's top card free")] },
 
   // Actions
   'a-peasant-revolt': { icons: ['swap'], text: [P('Swap hands with a player')] },
@@ -90,9 +90,9 @@ const HANDWRITTEN: Record<CardId, Face> = {
   'a-burn-it-down': { icons: ['burn'], text: [P('Discard any player\'s '), K('Keeper')] },
   'a-changing-of-the-guard': { icons: ['rotate'], text: [P('All hands pass left or right')] },
   'a-second-wind': { icons: ['again'], text: [P('Take another turn')] },
-  'a-feast-for-all': { icons: ['feast'], text: [P('Draw 1 per player, give 1 to each')] },
-  'a-royal-bounty': { icons: ['draw', 'play'], text: [P('Draw 3, play 2, discard 1')] },
-  'a-scouting-party': { icons: ['draw', 'play'], text: [P('Draw 2, play both')] },
+  'a-feast-for-all': { icons: ['feast'], text: [P('Draw one per player, give one to each')] },
+  'a-royal-bounty': { icons: ['draw', 'play'], text: [P('Draw 3, play 2, discard the rest')] },
+  'a-scouting-party': { icons: ['draw', 'play'], text: [P('Draw 2, play them all')] },
   'a-lucky-find': { icons: ['draw'], text: [P('Draw 3')] },
   'a-encore': { icons: ['retrieve'], text: [P('Play an '), A('Action'), P(' or '), R('New Rule'), P(' from the discard')] },
   'a-clean-slate': { icons: ['redraw'], text: [P('Discard your hand, draw as many')] },
@@ -100,7 +100,7 @@ const HANDWRITTEN: Record<CardId, Face> = {
   'a-clean-the-stables': { icons: ['shuffle'], text: [P('Shuffle the discard into the deck')] },
   'a-lift-the-embargo': { icons: ['unlock'], text: [P('Discard all hand and '), K('Keeper'), P(' limits')] },
   'a-cut-the-red-tape': { icons: ['scissors'], text: [P('Discard half the '), R('New Rules'), P(', rounded down')] },
-  'a-sleight-of-hand': { icons: ['steal'], text: [P('Take any card in play into your hand')] },
+  'a-sleight-of-hand': { icons: ['steal'], text: [P('Take a card in play into your hand ('), C('Creeper'), P(': in front of you)')] },
   'a-redistribute-the-riches': { icons: ['deal'], iconColor: 'keeper', text: [P('Shuffle all '), K('Keepers'), P(' and deal them out')] },
   'a-holy-water': { icons: ['drop'], text: [P('Discard any player\'s '), C('Creeper')] },
   'a-pass-the-plague': { icons: ['give'], iconColor: 'creeper', text: [P('Give one of your '), C('Creepers'), P(' to a player')] },
@@ -110,7 +110,7 @@ function buildFaces(): Record<CardId, Face> {
   const out: Record<CardId, Face> = {};
   for (const id of ALL_CARD_IDS) {
     const type = CARDS[id]!.type;
-    if (type === 'keeper' || type === 'creeper') out[id] = objectFace(id);
+    if (type === 'keeper') out[id] = keeperFace(id);
     else if (type === 'goal') out[id] = goalFace(id);
     else {
       const face = HANDWRITTEN[id];
