@@ -8,7 +8,6 @@ import {
 import { cardLocations, countAllCards, hiddenIdsRegex, legalMovesForAnyone, seed4 } from './helpers.ts';
 
 const MAX_MOVES = 2000;
-const REMOVE_CHANCE = 0.02;
 const TIMEOUT_JUMP_CHANCE = 0.05;
 
 /** Small local PRNG (mulberry32) for move choices, seeded from the fast-check value: every run replays. */
@@ -36,7 +35,8 @@ function checkInvariants(s: GameState): void {
   expect(JSON.parse(JSON.stringify(s))).toEqual(s);
 }
 
-interface RunOpts { timer: number | null }
+/** removeChance: chance per move that a random player is removed. Low values give long games. */
+interface RunOpts { timer: number | null; removeChance: number }
 
 /** Plays one random game. Throws (with the seed and step in the message) on the first broken invariant. */
 function playRandomGame(seed: number, playerCount: number, opts: RunOpts): void {
@@ -57,7 +57,7 @@ function playRandomGame(seed: number, playerCount: number, opts: RunOpts): void 
   for (step = 1; step <= MAX_MOVES && s.ended === null; step++) {
     now += 1000;
 
-    if (rand() < REMOVE_CHANCE) {
+    if (rand() < opts.removeChance) {
       const active = s.players.filter(p => !p.removed);
       const victim = pick(rand, active).id;
       s = removePlayer(s, victim, now);
@@ -93,10 +93,14 @@ const gameArb = fc.record({ seed: fc.integer({ min: 0, max: 0x7fffffff }), playe
 
 describe('property: random full games', () => {
   it('keeps every invariant, timer off (300 runs)', () => {
-    fc.assert(fc.property(gameArb, ({ seed, players }) => { playRandomGame(seed, players, { timer: null }); }), { numRuns: 300 });
+    fc.assert(fc.property(gameArb, ({ seed, players }) => { playRandomGame(seed, players, { timer: null, removeChance: 0.02 }); }), { numRuns: 300 });
   }, 600_000);
 
   it('keeps every invariant, timer on with timeouts (50 runs)', () => {
-    fc.assert(fc.property(gameArb, ({ seed, players }) => { playRandomGame(seed, players, { timer: 60_000 }); }), { numRuns: 50 });
+    fc.assert(fc.property(gameArb, ({ seed, players }) => { playRandomGame(seed, players, { timer: 60_000, removeChance: 0.02 }); }), { numRuns: 50 });
+  }, 600_000);
+
+  it('keeps every invariant in long games, removal chance 0.002 (60 runs)', () => {
+    fc.assert(fc.property(gameArb, ({ seed, players }) => { playRandomGame(seed, players, { timer: null, removeChance: 0.002 }); }), { numRuns: 60 });
   }, 600_000);
 });
