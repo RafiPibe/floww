@@ -1,4 +1,4 @@
--- SQL checks for supabase/migrations/*_backend.sql. Run the whole script as the postgres role (for example
+-- SQL checks for supabase/migrations/*.sql. Run the whole script as the postgres role (for example
 -- with the Supabase execute_sql tool or psql). Everything happens in one transaction that rolls back, so it
 -- leaves no data. Each check is one do block that raises on failure, so a clean run means all checks pass.
 -- The last statement before the rollback returns one row saying so.
@@ -10,7 +10,7 @@ begin;
 -- Fixtures, written as postgres ----------------------------------------------------------------------
 
 insert into public.rooms (id, code, host_id, status) values
-  ('11111111-0000-0000-0000-000000000001', 'ABCDE', 'aaaaaaaa-0000-0000-0000-000000000001', 'playing'),
+  ('11111111-0000-0000-0000-000000000001', 'ABCDE', 'aaaaaaaa-0000-0000-0000-000000000001', 'lobby'),
   ('11111111-0000-0000-0000-000000000002', 'FGHJK', 'aaaaaaaa-0000-0000-0000-000000000001', 'lobby'),
   ('11111111-0000-0000-0000-000000000003', 'ZZZZZ', 'aaaaaaaa-0000-0000-0000-000000000001', 'finished');
 
@@ -21,6 +21,10 @@ insert into public.room_players (room_id, user_id, name, seat, last_seen, left_a
   ('11111111-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000001', 'Ana', 0, '2000-01-01', null),
   ('11111111-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000002', 'Ben', 1, '2000-01-01', null),
   ('11111111-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000004', 'Dee', 2, '2000-01-01', now());
+
+-- R1 starts after its players joined: the room_players_require_lobby trigger refuses rows in a room that is
+-- not in the lobby.
+update public.rooms set status = 'playing' where id = '11111111-0000-0000-0000-000000000001';
 
 insert into public.games (id, room_id, state, version) values (
   '22222222-0000-0000-0000-000000000001', '11111111-0000-0000-0000-000000000001',
@@ -479,6 +483,155 @@ begin
       end if;
     end loop;
   end loop;
+end $$;
+
+-- 16 leave_lobby: not-a-member, host passes to the next connected seat, wraps, last leave finishes the
+--    room, wrong-status outside the lobby ------------------------------------------------------------
+
+insert into public.rooms (id, code, host_id, status) values
+  ('11111111-0000-0000-0000-000000000004', 'LLLLL', 'eeeeeeee-0000-0000-0000-000000000001', 'lobby'),
+  ('11111111-0000-0000-0000-000000000005', 'MMMMM', 'eeeeeeee-0000-0000-0000-000000000003', 'lobby');
+insert into public.room_players (room_id, user_id, name, seat, last_seen) values
+  ('11111111-0000-0000-0000-000000000004', 'eeeeeeee-0000-0000-0000-000000000001', 'E1', 0, now()),
+  ('11111111-0000-0000-0000-000000000004', 'eeeeeeee-0000-0000-0000-000000000002', 'E2', 1, now() - interval '1 hour'),
+  ('11111111-0000-0000-0000-000000000004', 'eeeeeeee-0000-0000-0000-000000000003', 'E3', 2, now()),
+  ('11111111-0000-0000-0000-000000000005', 'eeeeeeee-0000-0000-0000-000000000001', 'E1', 0, now() - interval '1 hour'),
+  ('11111111-0000-0000-0000-000000000005', 'eeeeeeee-0000-0000-0000-000000000002', 'E2', 1, now() - interval '1 hour'),
+  ('11111111-0000-0000-0000-000000000005', 'eeeeeeee-0000-0000-0000-000000000003', 'E3', 2, now());
+
+do $$
+declare r text; n int; h uuid; st text;
+begin
+  r := public.leave_lobby('11111111-0000-0000-0000-000000000004', 'aaaaaaaa-0000-0000-0000-000000000003', now());
+  if r <> 'not-a-member' then raise exception 'check 16: non-member leave returned %', r; end if;
+  r := public.leave_lobby(gen_random_uuid(), 'eeeeeeee-0000-0000-0000-000000000001', now());
+  if r <> 'not-a-member' then raise exception 'check 16: unknown room returned %', r; end if;
+
+  -- Host E1 (seat 0) leaves: E2 (seat 1) is stale, so E3 (seat 2) takes over.
+  r := public.leave_lobby('11111111-0000-0000-0000-000000000004', 'eeeeeeee-0000-0000-0000-000000000001', now());
+  if r <> 'ok' then raise exception 'check 16: host leave returned %', r; end if;
+  select host_id, status into h, st from public.rooms where id = '11111111-0000-0000-0000-000000000004';
+  if h <> 'eeeeeeee-0000-0000-0000-000000000003' or st <> 'lobby' then
+    raise exception 'check 16: after host leave host % status %', h, st;
+  end if;
+  select count(*) into n from public.room_players where room_id = '11111111-0000-0000-0000-000000000004';
+  if n <> 2 then raise exception 'check 16: expected 2 rows after host leave, got %', n; end if;
+
+  -- A non-host leave keeps the host.
+  r := public.leave_lobby('11111111-0000-0000-0000-000000000004', 'eeeeeeee-0000-0000-0000-000000000002', now());
+  if r <> 'ok' then raise exception 'check 16: non-host leave returned %', r; end if;
+  select host_id into h from public.rooms where id = '11111111-0000-0000-0000-000000000004';
+  if h <> 'eeeeeeee-0000-0000-0000-000000000003' then raise exception 'check 16: non-host leave moved host to %', h; end if;
+
+  -- The last leave finishes the room.
+  r := public.leave_lobby('11111111-0000-0000-0000-000000000004', 'eeeeeeee-0000-0000-0000-000000000003', now());
+  if r <> 'ok' then raise exception 'check 16: last leave returned %', r; end if;
+  select status into st from public.rooms where id = '11111111-0000-0000-0000-000000000004';
+  if st <> 'finished' then raise exception 'check 16: last leave left status %', st; end if;
+  select count(*) into n from public.room_players where room_id = '11111111-0000-0000-0000-000000000004';
+  if n <> 0 then raise exception 'check 16: rows remain after the last leave'; end if;
+  r := public.leave_lobby('11111111-0000-0000-0000-000000000004', 'eeeeeeee-0000-0000-0000-000000000003', now());
+  if r <> 'wrong-status' then raise exception 'check 16: leave from a finished room returned %', r; end if;
+
+  -- Host E3 (seat 2) leaves R5 where nobody else is connected: the order wraps to seat 0 (E1).
+  r := public.leave_lobby('11111111-0000-0000-0000-000000000005', 'eeeeeeee-0000-0000-0000-000000000003', now());
+  if r <> 'ok' then raise exception 'check 16: wrap leave returned %', r; end if;
+  select host_id into h from public.rooms where id = '11111111-0000-0000-0000-000000000005';
+  if h <> 'eeeeeeee-0000-0000-0000-000000000001' then raise exception 'check 16: wrap passed host to %', h; end if;
+
+  -- R1 is playing: wrong-status, and A keeps the row.
+  r := public.leave_lobby('11111111-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', now());
+  if r <> 'wrong-status' then raise exception 'check 16: leave from a playing room returned %', r; end if;
+  select count(*) into n from public.room_players
+    where room_id = '11111111-0000-0000-0000-000000000001' and user_id = 'aaaaaaaa-0000-0000-0000-000000000001';
+  if n <> 1 then raise exception 'check 16: wrong-status deleted the row'; end if;
+end $$;
+
+-- 17 leave_lobby and count_live_rooms are service role only; the trigger function is not callable -------
+
+do $$
+declare r text;
+begin
+  foreach r in array array['anon', 'authenticated'] loop
+    if has_function_privilege(r, 'public.leave_lobby(uuid, uuid, timestamptz)', 'execute') then
+      raise exception 'check 17: % may execute leave_lobby', r;
+    end if;
+    if has_function_privilege(r, 'public.count_live_rooms(uuid)', 'execute') then
+      raise exception 'check 17: % may execute count_live_rooms', r;
+    end if;
+    if has_function_privilege(r, 'private.room_players_require_lobby()', 'execute') then
+      raise exception 'check 17: % may execute room_players_require_lobby', r;
+    end if;
+  end loop;
+  if not has_function_privilege('service_role', 'public.leave_lobby(uuid, uuid, timestamptz)', 'execute') then
+    raise exception 'check 17: service_role may not execute leave_lobby';
+  end if;
+  if not has_function_privilege('service_role', 'public.count_live_rooms(uuid)', 'execute') then
+    raise exception 'check 17: service_role may not execute count_live_rooms';
+  end if;
+end $$;
+
+-- 18 the trigger refuses a new row in a playing or finished room, also for the service role -------------
+
+set local role service_role;
+do $$
+declare n int;
+begin
+  begin
+    insert into public.room_players (room_id, user_id, name, seat)
+      values ('11111111-0000-0000-0000-000000000001', gen_random_uuid(), 'Late', 4);
+    raise exception 'check 18: insert into a playing room was accepted';
+  exception when sqlstate 'P0001' then
+    if sqlerrm <> 'room-not-lobby' then raise; end if;
+  end;
+  -- Same user as an existing row: the trigger fires before the primary key check.
+  begin
+    insert into public.room_players (room_id, user_id, name, seat)
+      values ('11111111-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'Again', 5);
+    raise exception 'check 18: duplicate insert into a playing room was accepted';
+  exception when sqlstate 'P0001' then
+    if sqlerrm <> 'room-not-lobby' then raise; end if;
+  end;
+  begin
+    insert into public.room_players (room_id, user_id, name, seat)
+      values ('11111111-0000-0000-0000-000000000003', gen_random_uuid(), 'Late', 0);
+    raise exception 'check 18: insert into a finished room was accepted';
+  exception when sqlstate 'P0001' then
+    if sqlerrm <> 'room-not-lobby' then raise; end if;
+  end;
+  -- A lobby room still takes new rows.
+  insert into public.room_players (room_id, user_id, name, seat)
+    values ('11111111-0000-0000-0000-000000000005', gen_random_uuid(), 'New', 3);
+  select count(*) into n from public.room_players where room_id = '11111111-0000-0000-0000-000000000005' and name = 'New';
+  if n <> 1 then raise exception 'check 18: lobby insert missing'; end if;
+end $$;
+reset role;
+
+-- 19 count_live_rooms counts rooms not finished where the user's row is not left -----------------------
+
+do $$
+declare n int;
+begin
+  -- A: R1 (playing) and R2 (playing since check 11). D has left both. C is in none.
+  n := public.count_live_rooms('aaaaaaaa-0000-0000-0000-000000000001');
+  if n <> 2 then raise exception 'check 19: A has % live rooms, expected 2', n; end if;
+  n := public.count_live_rooms('aaaaaaaa-0000-0000-0000-000000000004');
+  if n <> 0 then raise exception 'check 19: D has % live rooms, expected 0', n; end if;
+  n := public.count_live_rooms('aaaaaaaa-0000-0000-0000-000000000003');
+  if n <> 0 then raise exception 'check 19: C has % live rooms, expected 0', n; end if;
+  -- E1 is in R5 (lobby) only; R4 is finished and E1's row there is gone.
+  n := public.count_live_rooms('eeeeeeee-0000-0000-0000-000000000001');
+  if n <> 1 then raise exception 'check 19: E1 has % live rooms, expected 1', n; end if;
+end $$;
+
+-- 20 rooms and room_players stream through realtime ----------------------------------------------------
+
+do $$
+declare n int;
+begin
+  select count(*) into n from pg_publication_tables
+  where pubname = 'supabase_realtime' and schemaname = 'public' and tablename in ('rooms', 'room_players');
+  if n <> 2 then raise exception 'check 20: expected rooms and room_players in supabase_realtime, found %', n; end if;
 end $$;
 
 select 'all backend checks passed' as result;
