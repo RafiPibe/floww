@@ -1,6 +1,6 @@
 // Test helpers: build valid GameStates without hand-written objects.
-import type { CardId, GameState, PlayerId, TurnState } from '../../supabase/functions/_shared/rules/types.ts';
-import { ALL_CARD_IDS, BASIC_RULES_ID, card, drawCount, isType, seedRng } from '../../supabase/functions/_shared/rules/index.ts';
+import type { CardId, GameState, Move, PlayerId, TurnState } from '../../supabase/functions/_shared/rules/types.ts';
+import { ALL_CARD_IDS, BASIC_RULES_ID, card, drawCount, isType, legalMoves, seedRng } from '../../supabase/functions/_shared/rules/index.ts';
 
 export interface ScenarioSpec {
   players?: PlayerId[];
@@ -118,4 +118,27 @@ export function cardLocations(s: GameState): Map<CardId, number> {
   const m = new Map<CardId, number>();
   for (const id of allPlaced(s)) m.set(id, (m.get(id) ?? 0) + 1);
   return m;
+}
+
+/** Every player's legal moves (from the engine's legalMoves), seat order. */
+export function legalMovesForAnyone(s: GameState): Array<{ player: PlayerId; move: Move }> {
+  return s.players.flatMap(p => legalMoves(s, p.id).map(move => ({ player: p.id, move })));
+}
+
+function escapeRegex(x: string): string {
+  return x.replace(/[.*+?^${}()|[\]\\\/-]/g, '\\$&');
+}
+
+/**
+ * Matches any card id, as a JSON string ("<id>"), that p must not see: ids in other players' hands, in the deck,
+ * and in staging when p is not the turn player. Never matches when that set is empty.
+ */
+export function hiddenIdsRegex(s: GameState, p: PlayerId): RegExp {
+  const hidden = [
+    ...s.players.filter(x => x.id !== p).flatMap(x => x.hand),
+    ...s.deck,
+    ...(s.turn.player === p ? [] : s.staging),
+  ];
+  if (hidden.length === 0) return /(?!)/;
+  return new RegExp(`"(?:${hidden.map(escapeRegex).join('|')})"`);
 }
