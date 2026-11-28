@@ -1,5 +1,5 @@
 // Game setup (spec 7.1).
-import type { GameState, PlayerId } from './types.ts';
+import type { GameState, PlayerId, RngState } from './types.ts';
 import { ALL_CARD_IDS } from './cards/index.ts';
 import { randInt, seedRng, shuffle } from './rng.ts';
 import { BASIC_RULES_ID, drawCards } from './zones.ts';
@@ -8,9 +8,13 @@ export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
 export const OPENING_HAND = 3;
 
+/**
+ * Makes a new game. `opts.seed` is 4 uint32 words; the backend must take them from
+ * crypto.getRandomValues(new Uint32Array(4)) so players cannot guess the deck order.
+ */
 export function createGame(
   players: Array<{ id: PlayerId; name: string }>,
-  opts: { seed: number; turnTimerMs: number | null; now: number },
+  opts: { seed: RngState; turnTimerMs: number | null; now: number },
 ): GameState {
   if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) {
     throw new Error(`createGame: need ${MIN_PLAYERS} to ${MAX_PLAYERS} players, got ${players.length}`);

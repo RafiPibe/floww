@@ -60,9 +60,12 @@ export type Effect = { t: string; [k: string]: unknown };   // JSON-only payload
 
 export interface LogEntry { seq: number; text: string; private?: { player: PlayerId; text: string } }
 
+/** sfc32 RNG state: 4 uint32 words. Also the shape of the seed given to createGame. */
+export type RngState = [number, number, number, number];
+
 export interface GameState {
   version: number;
-  rng: number;                 // RNG state
+  rng: RngState;               // RNG state (sfc32, 128 bits)
   players: PlayerState[];      // seat order, clockwise
   deck: CardId[];              // index 0 is the top
   discard: CardId[];

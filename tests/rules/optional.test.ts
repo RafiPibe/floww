@@ -22,7 +22,7 @@ test('Blindfolded Joust: first play must be random; play-random plays a card fro
   expect(P(n, 'a').hand).toHaveLength(2);
   expect(P(n, 'a').inPlay).toHaveLength(1);
   expect(hand).toContain(P(n, 'a').inPlay[0]);
-  expect(n.rng).not.toBe(s.rng);
+  expect(n.rng).not.toEqual(s.rng);
   expect(countAllCards(n)).toBe(101);
 });
 

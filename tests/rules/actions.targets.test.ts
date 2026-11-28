@@ -159,7 +159,7 @@ test('Redistribute the Riches: Keepers only, shuffled, dealt one at a time from 
   });
   const m = play(s, 'a-redistribute-the-riches');
   done(m, 'a-redistribute-the-riches');
-  expect(m.rng).not.toBe(s.rng);
+  expect(m.rng).not.toEqual(s.rng);
   const keepers = (p: string) => P(m, p).inPlay.filter(id => isType(id, 'keeper'));
   // 4 Keepers over 3 players starting with a: a gets 2, b 1, c 1.
   expect(keepers('a')).toHaveLength(2);

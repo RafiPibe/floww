@@ -3,12 +3,12 @@ import {
   activePlayers, applyCreeperPassives, createGame, drawCards, findCard, isType,
   nextPlayer, placeCardFor, removeFromZone,
 } from '../../supabase/functions/_shared/rules/index.ts';
-import { cardLocations, countAllCards, scenario } from './helpers.ts';
+import { cardLocations, countAllCards, scenario, seed4 } from './helpers.ts';
 
 const P = (s: ReturnType<typeof scenario>, id: string) => s.players.find(p => p.id === id)!;
 
 test('createGame deals 3 cards to each player and puts no creeper in a hand', () => {
-  const s = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], { seed: 1, turnTimerMs: null, now: 0 });
+  const s = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], { seed: seed4(1), turnTimerMs: null, now: 0 });
   for (const p of s.players) {
     expect(p.hand).toHaveLength(3);
     expect(p.hand.some(id => isType(id, 'creeper'))).toBe(false);
@@ -18,7 +18,7 @@ test('createGame deals 3 cards to each player and puts no creeper in a hand', ()
 });
 
 test('createGame initial state fields', () => {
-  const s = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }], { seed: 7, turnTimerMs: 60000, now: 0 });
+  const s = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }], { seed: seed4(7), turnTimerMs: 60000, now: 0 });
   expect(s.version).toBe(0);
   expect(s.stack).toEqual([{ t: 'start-turn' }]);
   expect(s.pending).toEqual([]);
@@ -41,22 +41,22 @@ test('createGame initial state fields', () => {
 
 test('createGame is deterministic for a seed', () => {
   const pl = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
-  const s1 = createGame(pl, { seed: 42, turnTimerMs: null, now: 0 });
-  const s2 = createGame(pl, { seed: 42, turnTimerMs: null, now: 0 });
+  const s1 = createGame(pl, { seed: seed4(42), turnTimerMs: null, now: 0 });
+  const s2 = createGame(pl, { seed: seed4(42), turnTimerMs: null, now: 0 });
   expect(s1).toEqual(s2);
 });
 
 test('createGame rejects fewer than 2 or more than 6 players', () => {
   const mk = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}` }));
-  expect(() => createGame(mk(1), { seed: 1, turnTimerMs: null, now: 0 })).toThrow();
-  expect(() => createGame(mk(7), { seed: 1, turnTimerMs: null, now: 0 })).toThrow();
-  expect(() => createGame(mk(6), { seed: 1, turnTimerMs: null, now: 0 })).not.toThrow();
+  expect(() => createGame(mk(1), { seed: seed4(1), turnTimerMs: null, now: 0 })).toThrow();
+  expect(() => createGame(mk(7), { seed: seed4(1), turnTimerMs: null, now: 0 })).toThrow();
+  expect(() => createGame(mk(6), { seed: seed4(1), turnTimerMs: null, now: 0 })).not.toThrow();
 });
 
 test('createGame first player is chosen by seed', () => {
   const firsts = new Set<string>();
   for (let seed = 1; seed <= 20; seed++) {
-    const s = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }], { seed, turnTimerMs: null, now: 0 });
+    const s = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }], { seed: seed4(seed), turnTimerMs: null, now: 0 });
     firsts.add(s.turn.player);
   }
   expect(firsts.size).toBeGreaterThan(1);

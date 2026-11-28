@@ -1,5 +1,5 @@
 // Test helpers: build valid GameStates without hand-written objects.
-import type { CardId, GameState, Move, PlayerId, TurnState } from '../../supabase/functions/_shared/rules/types.ts';
+import type { CardId, GameState, Move, PlayerId, RngState, TurnState } from '../../supabase/functions/_shared/rules/types.ts';
 import { ALL_CARD_IDS, BASIC_RULES_ID, card, drawCount, isType, legalMoves, seedRng } from '../../supabase/functions/_shared/rules/index.ts';
 
 export interface ScenarioSpec {
@@ -19,7 +19,21 @@ export interface ScenarioSpec {
   /** Default: in the 'play' phase, the current drawCount (the turn's draw already happened); else 0. */
   drawnFromRule?: number;
   timer?: number | null;
+  /** Expanded to 4 words with seed4. Default 1. */
   seed?: number;
+}
+
+/** Test-side mixer (splitmix32): expands one integer into a 4-word sfc32 seed. */
+export function seed4(n: number): RngState {
+  let x = n >>> 0;
+  const next = () => {
+    x = (x + 0x9e3779b9) >>> 0;
+    let z = x;
+    z = Math.imul(z ^ (z >>> 16), 0x85ebca6b);
+    z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35);
+    return (z ^ (z >>> 16)) >>> 0;
+  };
+  return [next(), next(), next(), next()];
 }
 
 /**
@@ -68,7 +82,7 @@ export function scenario(spec: ScenarioSpec): GameState {
 
   const s: GameState = {
     version: 0,
-    rng: seedRng(spec.seed ?? 1),
+    rng: seedRng(seed4(spec.seed ?? 1)),
     players,
     deck,
     discard,

@@ -5,7 +5,7 @@ import type { GameState, Move, PlayerId } from '../../supabase/functions/_shared
 import {
   applyMove, createGame, isType, legalMoves, removePlayer, resolveTimeout, runStack, toPlayerView,
 } from '../../supabase/functions/_shared/rules/index.ts';
-import { cardLocations, countAllCards, hiddenIdsRegex, legalMovesForAnyone } from './helpers.ts';
+import { cardLocations, countAllCards, hiddenIdsRegex, legalMovesForAnyone, seed4 } from './helpers.ts';
 
 const MAX_MOVES = 2000;
 const REMOVE_CHANCE = 0.02;
@@ -43,7 +43,7 @@ function playRandomGame(seed: number, playerCount: number, opts: RunOpts): void 
   const rand = prng(seed ^ 0x9e3779b9);
   const players = Array.from({ length: playerCount }, (_, i) => ({ id: `p${i + 1}`, name: `P${i + 1}` }));
   let now = 1_000_000;
-  let s = createGame(players, { seed, turnTimerMs: opts.timer, now });
+  let s = createGame(players, { seed: seed4(seed), turnTimerMs: opts.timer, now });
   runStack(s, now); // createGame leaves the first start-turn on the stack for the caller to run
   let step = 0;
   const check = (what: string) => {

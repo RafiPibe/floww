@@ -295,7 +295,7 @@ test('randomAnswer is deterministic for the same rng state', () => {
   const pr: Prompt = { id: 1, player: 'a', kind: 'choose-cards', options: ['k-sword', 'k-shield', 'k-gold', 'k-ale'], min: 1, max: 3, resume: { handler: 'h', data: {} }, deadline: null };
   const s1 = scenario({ seed: 9 }); const s2 = scenario({ seed: 9 });
   expect(randomAnswer(s1, pr)).toEqual(randomAnswer(s2, pr));
-  expect(s1.rng).toBe(s2.rng);
+  expect(s1.rng).toEqual(s2.rng);
 });
 
 // --- scenario helper additions ---------------------------------------------

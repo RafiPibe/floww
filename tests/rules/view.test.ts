@@ -3,7 +3,7 @@ import type { CardId, GameState, Move, PlayerId } from '../../supabase/functions
 import {
   ALL_CARD_IDS, applyMove, card, createGame, legalMoves, privateLog, publicLog, removeRule, runStack, toPlayerView,
 } from '../../supabase/functions/_shared/rules/index.ts';
-import { scenario } from './helpers.ts';
+import { scenario, seed4 } from './helpers.ts';
 
 const ok = (r: ReturnType<typeof applyMove>): GameState => {
   if (!r.ok) throw new Error(`move failed: ${r.error}`);
@@ -74,7 +74,7 @@ test('publicLog and privateLog: draws are counts in public, names in the drawer\
 /** Plays a seeded game with legalMoves, applying every returned move check on the way. */
 function playSeeded(seed: number, players: number, steps: number, onState: (s: GameState) => void): GameState {
   const ids = ['ana', 'ben', 'cy', 'dee', 'eli', 'fay'].slice(0, players);
-  let s = createGame(ids.map(id => ({ id, name: id[0]!.toUpperCase() + id.slice(1) })), { seed, turnTimerMs: null, now: 0 });
+  let s = createGame(ids.map(id => ({ id, name: id[0]!.toUpperCase() + id.slice(1) })), { seed: seed4(seed), turnTimerMs: null, now: 0 });
   runStack(s, 0);
   onState(s);
   let r = seed >>> 0; // test-side picker, separate from the game's RNG
@@ -152,9 +152,9 @@ test('legalMoves: none when game over or removed; only answers with a prompt', (
 
   const s = scenario({ rules: ['r-double-quest'], goals: ['g-charge', 'g-the-feast'], hands: { a: ['k-sword'] } });
   removeRule(s, 'r-double-quest', 'a', 0);
-  const rng = s.rng;
+  const rng = [...s.rng];
   const moves = legalMoves(s, 'a');
-  expect(s.rng).toBe(rng); // no change to the input
+  expect(s.rng).toEqual(rng); // no change to the input
   expect(moves).toHaveLength(1);
   expect(moves[0]!.type).toBe('answer');
   expect(legalMoves(s, 'b')).toEqual([]);
