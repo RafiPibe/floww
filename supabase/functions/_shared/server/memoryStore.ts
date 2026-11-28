@@ -3,7 +3,7 @@
 import { sameName } from './codes.ts';
 import { StoreConflict } from './types.ts';
 import type {
-  GameCommit, GameRow, LogRow, RoomPlayerRow, RoomRow, Store,
+  GameCommit, GameRow, LogRow, RoomPlayerRow, RoomRow, RoomStatus, Store,
 } from './types.ts';
 import type { PlayerView } from '../rules/index.ts';
 
@@ -36,22 +36,42 @@ export class MemoryStore implements Store {
   }
 
   async getRoomByCode(code: string): Promise<RoomRow | null> {
-    // Prefer a live room; a finished room only matches when no live room has the code.
     const live = this.rooms.find(x => x.code === code && x.status !== 'finished');
-    const r = live ?? [...this.rooms].reverse().find(x => x.code === code);
+    const newest = this.rooms.filter(x => x.code === code).sort((a, b) => b.createdAt - a.createdAt)[0];
+    const r = live ?? newest;
     return r ? copy(r) : null;
   }
 
   async insertRoom(row: RoomRow): Promise<void> {
-    if (this.rooms.some(x => x.code === row.code && x.status !== 'finished' && row.status !== 'finished')) {
-      throw new StoreConflict('code-taken');
-    }
+    this.assertCodeFree(row.id, row.code, row.status);
     this.rooms.push(copy(row));
   }
 
   async updateRoom(id: string, patch: Partial<RoomRow>): Promise<void> {
     const r = this.rooms.find(x => x.id === id);
-    if (r) Object.assign(r, copy(patch));
+    if (!r) return;
+    const p = copy(patch);
+    this.assertCodeFree(id, p.code ?? r.code, p.status ?? r.status);
+    Object.assign(r, p);
+  }
+
+  /** Mirrors the partial unique index on live room codes. */
+  private assertCodeFree(roomId: string, code: string, status: RoomStatus): void {
+    if (status === 'finished') return;
+    if (this.rooms.some(x => x.id !== roomId && x.code === code && x.status !== 'finished')) {
+      throw new StoreConflict('code-taken');
+    }
+  }
+
+  /** Mirrors the unique index on (game, seq, forUser). Checks the batch against stored rows and itself. */
+  private assertLogFree(gameId: string, rows: LogRow[]): void {
+    const key = (g: string, l: LogRow) => `${g}|${l.seq}|${l.forUser ?? ''}|${l.forUser === null ? 'n' : 'u'}`;
+    const seen = new Set(this.log.map(l => key(l.gameId, l)));
+    for (const l of rows) {
+      const k = key(gameId, l);
+      if (seen.has(k)) throw new Error('log-duplicate');
+      seen.add(k);
+    }
   }
 
   async listPlayers(roomId: string): Promise<RoomPlayerRow[]> {
@@ -59,13 +79,15 @@ export class MemoryStore implements Store {
   }
 
   async insertPlayer(row: RoomPlayerRow): Promise<void> {
+    if (!this.rooms.some(r => r.id === row.roomId)) throw new Error('unknown-room');
     const mates = this.players.filter(p => p.roomId === row.roomId);
+    if (mates.some(p => p.userId === row.userId)) throw new StoreConflict('already-member');
     if (mates.some(p => p.seat === row.seat)) throw new StoreConflict('seat-taken');
     if (mates.some(p => sameName(p.name, row.name))) throw new StoreConflict('name-taken');
     this.players.push(copy(row));
   }
 
-  async updatePlayer(roomId: string, userId: string, patch: Partial<RoomPlayerRow>): Promise<void> {
+  async updatePlayer(roomId: string, userId: string, patch: Partial<Pick<RoomPlayerRow, 'lastSeen' | 'left'>>): Promise<void> {
     const p = this.players.find(x => x.roomId === roomId && x.userId === userId);
     if (p) Object.assign(p, copy(patch));
   }
@@ -89,10 +111,13 @@ export class MemoryStore implements Store {
     const room = this.rooms.find(x => x.id === row.roomId);
     if (!room) throw new Error(`createGame: unknown room ${row.roomId}`);
     if (this.games.some(g => g.id === row.id)) throw new Error(`createGame: duplicate game ${row.id}`);
+    if (row.version !== row.state.version) throw new Error('version-mismatch');
     const game = copy(row);
     const viewRows = views.map(v => ({ gameId: row.id, ...copy(v) }));
     const logRows = log.map(l => ({ gameId: row.id, ...copy(l) }));
     const patch = copy(roomPatch);
+    this.assertLogFree(row.id, log);
+    this.assertCodeFree(room.id, patch.code ?? room.code, patch.status ?? room.status);
     this.games.push(game);
     this.views.push(...viewRows);
     this.log.push(...logRows);
@@ -107,6 +132,9 @@ export class MemoryStore implements Store {
     const game = this.games.find(g => g.id === commit.gameId);
     if (!game || game.version !== commit.expectedVersion) return 'stale-version';
     const c = copy(commit);
+    const room = this.rooms.find(r => r.id === game.roomId);
+    this.assertLogFree(c.gameId, c.log);
+    if (room) this.assertCodeFree(room.id, room.code, c.roomStatus ?? room.status);
     game.state = c.state;
     game.version = c.state.version;
     for (const v of c.views) {
@@ -115,7 +143,6 @@ export class MemoryStore implements Store {
       else this.views.push({ gameId: c.gameId, userId: v.userId, view: v.view });
     }
     this.log.push(...c.log.map(l => ({ gameId: c.gameId, ...l })));
-    const room = this.rooms.find(r => r.id === game.roomId);
     if (room) {
       if (c.roomStatus !== undefined) room.status = c.roomStatus;
       if (c.hostId !== undefined) room.hostId = c.hostId;

@@ -57,8 +57,8 @@ export type HandlerResult<T> = { ok: true; data: T } | { ok: false; error: Serve
 
 /** Thrown by insertRoom and insertPlayer on a uniqueness conflict. Handlers map it to a ServerError. */
 export class StoreConflict extends Error {
-  readonly kind: 'code-taken' | 'seat-taken' | 'name-taken';
-  constructor(kind: 'code-taken' | 'seat-taken' | 'name-taken') {
+  readonly kind: 'code-taken' | 'seat-taken' | 'name-taken' | 'already-member';
+  constructor(kind: 'code-taken' | 'seat-taken' | 'name-taken' | 'already-member') {
     super(`store conflict: ${kind}`);
     this.name = 'StoreConflict';
     this.kind = kind;
@@ -67,20 +67,29 @@ export class StoreConflict extends Error {
 
 export interface Store {
   getRoom(id: string): Promise<RoomRow | null>;
+  /** The live (not finished) room with this code, else the newest finished one by createdAt, else null. */
   getRoomByCode(code: string): Promise<RoomRow | null>;
   /** Throws StoreConflict('code-taken') when a room that is not finished already uses the code. */
   insertRoom(row: RoomRow): Promise<void>;
+  /** Throws StoreConflict('code-taken') when the patched room would share a code with another live room. */
   updateRoom(id: string, patch: Partial<RoomRow>): Promise<void>;
   /** Players in seat order. */
   listPlayers(roomId: string): Promise<RoomPlayerRow[]>;
-  /** Throws StoreConflict('seat-taken') or StoreConflict('name-taken'). */
+  /** Throws StoreConflict ('already-member', 'seat-taken' or 'name-taken'), or Error('unknown-room'). */
   insertPlayer(row: RoomPlayerRow): Promise<void>;
-  updatePlayer(roomId: string, userId: string, patch: Partial<RoomPlayerRow>): Promise<void>;
+  updatePlayer(roomId: string, userId: string, patch: Partial<Pick<RoomPlayerRow, 'lastSeen' | 'left'>>): Promise<void>;
   deletePlayer(roomId: string, userId: string): Promise<void>;
   getGame(id: string): Promise<GameRow | null>;
-  /** All or nothing: inserts the game, views and log rows and applies the room patch together. */
+  /**
+   * All or nothing: inserts the game, views and log rows and applies the room patch together. Throws when
+   * row.version differs from row.state.version, on an unknown room or duplicate game, on a duplicate log
+   * key (game, seq, forUser), or StoreConflict('code-taken') when the patch duplicates a live code.
+   */
   createGame(row: GameRow, views: Array<{ userId: string; view: PlayerView }>, log: LogRow[], roomPatch: Partial<RoomRow>): Promise<void>;
-  /** All or nothing. Returns 'stale-version' when the stored version differs from expectedVersion. */
+  /**
+   * All or nothing. Returns 'stale-version' when the stored version differs from expectedVersion or the game
+   * does not exist. Throws on a duplicate log key or StoreConflict('code-taken') from the room status change.
+   */
   commitGame(commit: GameCommit): Promise<'ok' | 'stale-version'>;
   lastLogSeq(gameId: string): Promise<number>;
 }
