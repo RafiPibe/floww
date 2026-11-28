@@ -197,13 +197,6 @@ test('errors', () => {
   expect(applyMove(notPlay, 'a', { type: 'play', card: 'k-sword' }, 0)).toEqual({ ok: false, error: 'wrong-phase' });
 });
 
-// Remove when Task 8 registers use/play-random.
-test('a move type with no registered handler is rejected', () => {
-  const s = scenario({});
-  expect(applyMove(s, 'a', { type: 'use', rule: 'barter' }, 0)).toEqual({ ok: false, error: 'invalid-choice' });
-  expect(applyMove(s, 'a', { type: 'play-random' }, 0)).toEqual({ ok: false, error: 'invalid-choice' });
-});
-
 test('move types named like Object.prototype members are rejected', () => {
   const s = scenario({});
   for (const type of ['constructor', 'hasOwnProperty', 'valueOf', 'toString', '__proto__']) {

@@ -9,3 +9,4 @@ export * from './prompts.ts';
 export * from './engine.ts';
 export * from './turn.ts';
 export * from './newRules.ts';
+export * from './optional.ts';

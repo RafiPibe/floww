@@ -73,8 +73,11 @@ export function placeCardFor(s: GameState, p: PlayerId, id: CardId): void {
   else pl.hand.push(id);
 }
 
-/** Takes the top card, reshuffling the discard pile into the deck if needed. Null if both are empty. */
-function takeTop(s: GameState): CardId | null {
+/**
+ * Takes the top card, reshuffling the discard pile into the deck if needed. Null if both are empty.
+ * The card is in no zone until the caller places it. A Creeper is not replaced (drawCards does that).
+ */
+export function takeTop(s: GameState): CardId | null {
   if (s.deck.length === 0) {
     if (s.discard.length === 0) return null;
     s.deck = s.discard;
