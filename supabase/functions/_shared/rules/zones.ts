@@ -104,17 +104,24 @@ export function drawCards(s: GameState, p: PlayerId, n: number, to: 'hand' | 'st
   return got;
 }
 
-/** Taxes + Gold in the same inPlay: both discarded. Curse + Potion: Curse discarded. Checks every player. */
-export function applyCreeperPassives(s: GameState): void {
+/**
+ * Taxes + Gold in the same inPlay: both discarded. Curse + Potion: Curse discarded. Checks every player.
+ * Returns true if it discarded anything.
+ */
+export function applyCreeperPassives(s: GameState): boolean {
+  let changed = false;
   for (const pl of s.players) {
     if (pl.inPlay.includes('c-taxes') && pl.inPlay.includes('k-gold')) {
+      changed = true;
       removeFrom(pl.inPlay, 'c-taxes');
       removeFrom(pl.inPlay, 'k-gold');
       s.discard.push('c-taxes', 'k-gold');
     }
     if (pl.inPlay.includes('c-curse') && pl.inPlay.includes('k-potion')) {
+      changed = true;
       removeFrom(pl.inPlay, 'c-curse');
       s.discard.push('c-curse');
     }
   }
+  return changed;
 }

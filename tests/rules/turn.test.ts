@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { GameState } from '../../supabase/functions/_shared/rules/index.ts';
-import { applyMove, emptyPocketsCount, enforceOffTurnLimits, runStack } from '../../supabase/functions/_shared/rules/internal.ts';
+import { applyMove, emptyPocketsCount, enforceOffTurnLimits, registerAfterStep, runStack } from '../../supabase/functions/_shared/rules/internal.ts';
 import { countAllCards, scenario } from './helpers.ts';
 
 const P = (s: GameState, id: string) => s.players.find(p => p.id === id)!;
@@ -222,4 +222,64 @@ test('a Creeper drawn by the draw-raise hook does not delay the win check (Curse
   expect(P(n, 'a').inPlay).not.toContain('c-curse');
   expect(n.winner).toBe('a');
   expect(n.ended).toBe('win');
+});
+
+// --- I1b: hooks rerun until Creeper passives settle ---------------------------------------------
+
+test('Taxes drawn by the draw-raise hook: the second passive pass changes Keepers, and the owed Alms draw happens', () => {
+  const s = scenario({
+    rules: ['r-alms-for-the-poor', 'r-two-deeds'],
+    hands: { a: ['r-muster-two'] },
+    inPlay: { a: ['k-gold'], b: ['k-sword'], c: ['k-shield'] },
+    deckTop: ['c-taxes', 'k-bread', 'k-ale', 'k-lute'],
+  });
+  const n = ok(applyMove(s, 'a', { type: 'play', card: 'r-muster-two' }, 0));
+  expect(P(n, 'a').inPlay).toEqual([]);
+  expect(n.discard).toEqual(expect.arrayContaining(['c-taxes', 'k-gold']));
+  expect(P(n, 'a').hand).toEqual(['k-bread', 'k-ale']);
+  expect(n.turn.drawnFromRule).toBe(3);
+  expect(countAllCards(n)).toBe(101);
+});
+
+test('hooks run once on an ordinary step and add no duplicate prompts or end-turn', () => {
+  let calls = 0;
+  registerAfterStep(() => { calls += 1; });
+  const s = scenario({ hands: { a: ['k-sword', 'k-shield', 'k-gold', 'k-ale', 'k-bread', 'k-lute'] }, plays: 0 });
+  calls = 0;
+  const n = ok(applyMove(s, 'a', { type: 'play', card: 'k-sword' }, 0));
+  expect(calls).toBe(1);
+  expect(n.stack.filter(e => e.t === 'end-turn').length).toBeLessThanOrEqual(1);
+  expect(new Set(n.pending.map(pr => `${pr.player}:${pr.kind}`)).size).toBe(n.pending.length);
+});
+
+test('the settle loop terminates: a hook that keeps re-creating Taxes + Gold runs at most 4 rounds', () => {
+  let calls = 0;
+  let active = false;
+  registerAfterStep(s => {
+    if (!active) return;
+    calls += 1;
+    const i1 = s.discard.lastIndexOf('c-taxes');
+    const i2 = s.discard.lastIndexOf('k-gold');
+    if (i1 < 0 || i2 < 0) return;
+    s.discard = s.discard.filter(id => id !== 'c-taxes' && id !== 'k-gold');
+    P(s, 'a').inPlay.push('c-taxes', 'k-gold');
+  });
+  const s = scenario({ hands: { a: ['k-sword'] }, inPlay: { a: ['c-taxes', 'k-gold'] }, plays: 0 });
+  active = true;
+  const n = ok(applyMove(s, 'a', { type: 'play', card: 'k-sword' }, 0));
+  active = false;
+  expect(calls).toBe(4);
+  expect(P(n, 'a').inPlay).not.toContain('c-taxes');
+  expect(countAllCards(n)).toBe(101);
+});
+
+test('Plague resume logs a loss only when a card was discarded', () => {
+  const s = start(scenario({ inPlay: { a: ['c-plague', 'k-sword', 'k-shield'] }, deck: ['k-gold', 'k-ale'] }));
+  const stale = JSON.parse(JSON.stringify(s)) as GameState;
+  P(stale, 'a').inPlay = P(stale, 'a').inPlay.filter(id => id !== 'k-shield');
+  P(stale, 'b').inPlay.push('k-shield');
+  const none = ok(applyMove(stale, 'a', { type: 'answer', promptId: stale.pending[0]!.id, choice: ['k-shield'] }, 0));
+  expect(none.log.some(l => l.text.includes('lost a card to the Plague'))).toBe(false);
+  const some = ok(applyMove(s, 'a', { type: 'answer', promptId: s.pending[0]!.id, choice: ['k-shield'] }, 0));
+  expect(some.log.filter(l => l.text.includes('lost a card to the Plague'))).toHaveLength(1);
 });

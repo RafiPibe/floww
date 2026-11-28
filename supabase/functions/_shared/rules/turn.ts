@@ -125,8 +125,9 @@ registerEffect('start-turn', (s, _e, now) => {
 /** Discards the chosen card only if it is still in front of the player (a late answer may find it moved). */
 registerResume('plague-discard', (s, pr, choice) => {
   const inPlay = getPlayer(s, pr.player).inPlay;
-  discardCards(s, choice.filter(id => inPlay.includes(id) && id !== PLAGUE));
-  addLog(s, `${nameOf(s, pr.player)} lost a card to the Plague.`);
+  const lost = choice.filter(id => inPlay.includes(id) && id !== PLAGUE);
+  discardCards(s, lost);
+  if (lost.length > 0) addLog(s, `${nameOf(s, pr.player)} lost a card to the Plague.`);
 });
 
 /** `{ t: 'turn-empty-pockets' }`: draws the Empty Pockets cards when the rule is in play and the hand is empty. */

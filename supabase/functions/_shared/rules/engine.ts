@@ -7,6 +7,8 @@ import { validateAnswer } from './prompts.ts';
 
 /** Effect steps allowed in one turn (spec 7.7). */
 export const STEP_CAP = 200;
+/** Most passives-then-hooks rounds in one settle. */
+export const SETTLE_ROUNDS = 4;
 export const STEP_CAP_LOG = 'Turn stopped: too many effects.';
 
 export type EffectFn = (s: GameState, e: Effect, now: number) => void;
@@ -37,7 +39,7 @@ export function registerResume(handler: string, fn: ResumeFn): void { RESUMES.se
 
 /**
  * Adds a hook that runs after every step, after Creeper passives and before the win check. Runs in registration
- * order. Passives run again after the hooks, so a Creeper a hook draws is settled before the win check.
+ * order. Settle reruns them while Creeper passives keep changing the state (up to SETTLE_ROUNDS rounds), so a Creeper a hook draws is settled before the win check.
  */
 export function registerAfterStep(fn: AfterStepFn): void { AFTER_STEP.push(fn); }
 
@@ -170,15 +172,21 @@ export function runStack(s: GameState, now: number): void {
 }
 
 /**
- * One engine step's aftermath: Creeper passives, after-step hooks, Creeper passives again (a hook can draw a
- * Creeper, for example the draw-raise hook), win check, step count and cap.
+ * One engine step's aftermath: Creeper passives, then after-step hooks, repeated while a passive pass still
+ * changes something (a hook can draw a Creeper, for example the draw-raise hook, and the passives can change a
+ * Keeper count a hook depends on, for example Taxes taking Gold under Alms for the Poor). At most
+ * SETTLE_ROUNDS rounds; hooks are idempotent, so a round with no change is skipped. Then win check, step count and cap.
  * Exported for timeout.ts and removal.ts, which change the state outside a move.
  */
 export function settle(s: GameState, now: number): void {
   if (s.ended) return;
-  applyCreeperPassives(s);
-  for (const hook of AFTER_STEP) hook(s, now);
-  applyCreeperPassives(s);
+  let settled = false;
+  for (let round = 0; round < SETTLE_ROUNDS; round++) {
+    const changed = applyCreeperPassives(s);
+    if (round > 0 && !changed) { settled = true; break; }
+    for (const hook of AFTER_STEP) hook(s, now);
+  }
+  if (!settled) applyCreeperPassives(s);
   const w = checkWin(s);
   if (w !== null) {
     s.winner = w;
