@@ -7,3 +7,5 @@ export * from './numbers.ts';
 export * from './win.ts';
 export * from './prompts.ts';
 export * from './engine.ts';
+export * from './turn.ts';
+export * from './newRules.ts';

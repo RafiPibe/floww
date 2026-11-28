@@ -72,7 +72,7 @@ export function keeperLimit(s: GameState): number | null {
   return rule ? num(s, rule) : null;
 }
 
-/** Cards Empty Pockets draws (3, or 4 with Fortune's Wheel). Does not check whether the rule is in play. */
+/** Cards Empty Pockets draws (3, or 4 with Fortune's Wheel); 0 when Empty Pockets is not in play. */
 export function emptyPocketsCount(s: GameState): number {
-  return num(s, 'r-empty-pockets');
+  return s.rules.includes('r-empty-pockets') ? num(s, 'r-empty-pockets') : 0;
 }

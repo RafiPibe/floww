@@ -17,6 +17,8 @@ export type PlayHandlerFn = (s: GameState, p: PlayerId, card: CardId, now: numbe
 export type MoveHandlerType = 'use' | 'end-turn' | 'play-random';
 /** Validates and applies a move on the working copy. Returns an error, or null on success. */
 export type MoveHandlerFn = (s: GameState, p: PlayerId, m: Move, now: number) => EngineError | null;
+/** Decides whether p may play `card` from hand as a normal play now. Returns an error, or null to allow. Must not change `s`. */
+export type PlayCheckFn = (s: GameState, p: PlayerId, card: CardId) => EngineError | null;
 
 // Maps, not plain objects: keys can come from clients (move types), and a plain-object lookup
 // would reach Object.prototype members such as 'constructor'. Module-level, never part of GameState.
@@ -25,6 +27,7 @@ const RESUMES = new Map<string, ResumeFn>();
 const AFTER_STEP: AfterStepFn[] = [];
 const PLAY_HANDLERS = new Map<string, PlayHandlerFn>();
 const MOVE_HANDLERS = new Map<string, MoveHandlerFn>();
+const PLAY_CHECKS: PlayCheckFn[] = [];
 
 /** Registers the handler for effect type `t`. A later registration replaces an earlier one. */
 export function registerEffect(t: string, fn: EffectFn): void { EFFECTS.set(t, fn); }
@@ -40,6 +43,12 @@ export function registerPlayHandler(type: PlayHandlerType, fn: PlayHandlerFn): v
 
 /** Registers the handler for a move type other than `play` and `answer`. Unregistered types give 'invalid-choice'. */
 export function registerMoveHandler(type: MoveHandlerType, fn: MoveHandlerFn): void { MOVE_HANDLERS.set(type, fn); }
+
+/**
+ * Adds a check for normal `play` moves. Checks run in registration order after the card-not-in-hand and
+ * wrong-phase checks; the first error rejects the move.
+ */
+export function registerPlayCheck(fn: PlayCheckFn): void { PLAY_CHECKS.push(fn); }
 
 export function addLog(s: GameState, text: string, priv?: { player: PlayerId; text: string }): void {
   const seq = (s.log.at(-1)?.seq ?? 0) + 1;
@@ -70,6 +79,10 @@ export function applyMove(s: GameState, p: PlayerId, m: Move, now: number): Move
     if (m.type === 'play') {
       if (!getPlayer(n, p).hand.includes(m.card)) return { ok: false, error: 'card-not-in-hand' };
       if (n.turn.phase !== 'play') return { ok: false, error: 'wrong-phase' };
+      for (const check of PLAY_CHECKS) {
+        const err = check(n, p, m.card);
+        if (err) return { ok: false, error: err };
+      }
       n.stack.push({ t: 'play-card', player: p, card: m.card, counts: true });
     } else {
       const handler = MOVE_HANDLERS.get(m.type);
@@ -163,7 +176,7 @@ registerEffect('discard-card', (s, e) => {
   s.discard.push(id);
 });
 
-/** Single goal slot: the new goal replaces the old one, which goes to the discard pile. Task 7 replaces this for Double Quest. */
+/** Single goal slot: the new goal replaces the old one, which goes to the discard pile. newRules.ts replaces this with the Double Quest aware handler. */
 registerPlayHandler('goal', (s, _p, id) => {
   s.discard.push(...s.goals);
   s.goals = [id];

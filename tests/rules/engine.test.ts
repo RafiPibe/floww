@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { GameState, Move, Prompt, PromptKind } from '../../supabase/functions/_shared/rules/index.ts';
 import {
-  ALL_CARD_IDS, applyMove, createPrompt, drawCards, findCard, nextPlayer, randInt, randomAnswer,
+  ALL_CARD_IDS, applyMove, createPrompt, drawCards, findCard, randInt, randomAnswer,
   registerAfterStep, registerEffect, registerPlayHandler, registerResume, runStack, validateAnswer,
 } from '../../supabase/functions/_shared/rules/index.ts';
 import { countAllCards, scenario } from './helpers.ts';
@@ -13,9 +13,6 @@ const ok = (r: ReturnType<typeof applyMove>): GameState => {
 };
 
 // --- test registrations -----------------------------------------------------
-
-// STUB until Task 7: Task 7 registers the real end-turn; delete this stub then.
-registerEffect('end-turn', s => { s.turn.player = nextPlayer(s, s.turn.player); });
 
 registerEffect('test-loop', s => { s.stack.push({ t: 'test-loop' }); });
 registerEffect('test-draw', (s, e) => { drawCards(s, e.player as string, 1, 'hand'); });
@@ -200,10 +197,9 @@ test('errors', () => {
   expect(applyMove(notPlay, 'a', { type: 'play', card: 'k-sword' }, 0)).toEqual({ ok: false, error: 'wrong-phase' });
 });
 
-// Remove when Task 7 registers the end-turn move (and Task 8 use/play-random).
+// Remove when Task 8 registers use/play-random.
 test('a move type with no registered handler is rejected', () => {
   const s = scenario({});
-  expect(applyMove(s, 'a', { type: 'end-turn' }, 0)).toEqual({ ok: false, error: 'invalid-choice' });
   expect(applyMove(s, 'a', { type: 'use', rule: 'barter' }, 0)).toEqual({ ok: false, error: 'invalid-choice' });
   expect(applyMove(s, 'a', { type: 'play-random' }, 0)).toEqual({ ok: false, error: 'invalid-choice' });
 });
