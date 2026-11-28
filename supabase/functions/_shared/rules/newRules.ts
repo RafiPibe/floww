@@ -31,7 +31,17 @@ export function playNewRule(s: GameState, p: PlayerId, id: CardId, now: number):
  */
 export function removeRule(s: GameState, id: CardId, chooser: PlayerId, now: number): void {
   if (!s.rules.includes(id)) throw new Error(`removeRule: not in play: ${id}`);
-  discard(s, id);
+  ruleLeftPlay(s, id, chooser, now);
+  s.discard.push(id);
+}
+
+/**
+ * Takes New Rule `id` out of play and leaves it in no zone: the caller must place it (discard pile, a hand).
+ * If it is Double Quest and 2 Goals are in play, `chooser` picks the Goal that stays.
+ */
+export function ruleLeftPlay(s: GameState, id: CardId, chooser: PlayerId, now: number): void {
+  if (!s.rules.includes(id)) throw new Error(`ruleLeftPlay: not in play: ${id}`);
+  removeFromZone(s, id);
   if (id === DOUBLE_QUEST && s.goals.length === 2) {
     createPrompt(s, {
       player: chooser, kind: 'choose-goal-to-keep', options: [...s.goals], min: 1, max: 1,

@@ -10,3 +10,5 @@ export * from './engine.ts';
 export * from './turn.ts';
 export * from './newRules.ts';
 export * from './optional.ts';
+export * from './actions/registry.ts';
+export * from './actions/targets.ts';
