@@ -12,3 +12,4 @@ export * from './newRules.ts';
 export * from './optional.ts';
 export * from './actions/registry.ts';
 export * from './actions/targets.ts';
+export * from './actions/ruleActions.ts';
