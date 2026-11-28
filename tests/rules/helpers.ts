@@ -1,0 +1,103 @@
+// Test helpers: build valid GameStates without hand-written objects.
+import type { CardId, GameState, PlayerId, TurnState } from '../../supabase/functions/_shared/rules/types.ts';
+import { ALL_CARD_IDS, BASIC_RULES_ID, card, isType, seedRng } from '../../supabase/functions/_shared/rules/index.ts';
+
+export interface ScenarioSpec {
+  players?: PlayerId[];
+  turn?: PlayerId;
+  hands?: Record<PlayerId, CardId[]>;
+  inPlay?: Record<PlayerId, CardId[]>;
+  rules?: CardId[];
+  goals?: CardId[];
+  deckTop?: CardId[];
+  discard?: CardId[];
+  phase?: TurnState['phase'];
+  plays?: number;
+  timer?: number | null;
+  seed?: number;
+}
+
+/** Places the listed cards; every other card goes to the deck below deckTop, in id order. */
+export function scenario(spec: ScenarioSpec): GameState {
+  const ids = spec.players ?? ['a', 'b', 'c'];
+  const turn = spec.turn ?? ids[0]!;
+  if (!ids.includes(turn)) throw new Error(`scenario: turn player ${turn} not in players`);
+
+  const used = new Set<CardId>();
+  const take = (list: CardId[] | undefined, where: string): CardId[] => {
+    const out = [...(list ?? [])];
+    for (const id of out) {
+      card(id); // throws on unknown id
+      if (id === BASIC_RULES_ID) throw new Error(`scenario: ${BASIC_RULES_ID} cannot be placed (${where})`);
+      if (used.has(id)) throw new Error(`scenario: card listed twice: ${id}`);
+      used.add(id);
+    }
+    return out;
+  };
+
+  for (const p of Object.keys({ ...spec.hands, ...spec.inPlay })) {
+    if (!ids.includes(p)) throw new Error(`scenario: unknown player ${p}`);
+  }
+
+  const players = ids.map(id => {
+    const hand = take(spec.hands?.[id], `hand of ${id}`);
+    const creeper = hand.find(c => isType(c, 'creeper'));
+    if (creeper) throw new Error(`scenario: creeper ${creeper} cannot be in a hand`);
+    return { id, name: id.toUpperCase(), hand, inPlay: take(spec.inPlay?.[id], `inPlay of ${id}`), removed: false };
+  });
+  const rules = take(spec.rules, 'rules');
+  const goals = take(spec.goals, 'goals');
+  const deckTop = take(spec.deckTop, 'deckTop');
+  const discard = take(spec.discard, 'discard');
+  const rest = ALL_CARD_IDS.filter(id => id !== BASIC_RULES_ID && !used.has(id));
+
+  return {
+    version: 0,
+    rng: seedRng(spec.seed ?? 1),
+    players,
+    deck: [...deckTop, ...rest],
+    discard,
+    rules,
+    goals,
+    staging: [],
+    turn: {
+      player: turn,
+      phase: spec.phase ?? 'play',
+      plays: spec.plays ?? 0,
+      drawnFromRule: 0,
+      usedOnce: [],
+      firstPlayDone: false,
+      extraTurns: 0,
+      steps: 0,
+      deadline: null,
+      pausedRemainingMs: null,
+    },
+    stack: [],
+    pending: [],
+    nextPromptId: 1,
+    winner: null,
+    ended: null,
+    log: [],
+    settings: { turnTimerMs: spec.timer ?? null },
+  };
+}
+
+function allPlaced(s: GameState): CardId[] {
+  return [
+    ...s.players.flatMap(p => [...p.hand, ...p.inPlay]),
+    ...s.deck, ...s.discard, ...s.rules, ...s.goals, ...s.staging,
+    BASIC_RULES_ID,
+  ];
+}
+
+/** Total cards across all zones, plus 1 for the basic rules card. */
+export function countAllCards(s: GameState): number {
+  return allPlaced(s).length;
+}
+
+/** How many times each card appears across all zones (basic rules counted once). */
+export function cardLocations(s: GameState): Map<CardId, number> {
+  const m = new Map<CardId, number>();
+  for (const id of allPlaced(s)) m.set(id, (m.get(id) ?? 0) + 1);
+  return m;
+}

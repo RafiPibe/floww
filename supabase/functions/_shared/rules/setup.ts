@@ -1,0 +1,59 @@
+// Game setup (spec 7.1).
+import type { GameState, PlayerId } from './types.ts';
+import { ALL_CARD_IDS } from './cards/index.ts';
+import { randInt, seedRng, shuffle } from './rng.ts';
+import { BASIC_RULES_ID, drawCards } from './zones.ts';
+
+export const MIN_PLAYERS = 2;
+export const MAX_PLAYERS = 6;
+export const OPENING_HAND = 3;
+
+export function createGame(
+  players: Array<{ id: PlayerId; name: string }>,
+  opts: { seed: number; turnTimerMs: number | null; now: number },
+): GameState {
+  if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) {
+    throw new Error(`createGame: need ${MIN_PLAYERS} to ${MAX_PLAYERS} players, got ${players.length}`);
+  }
+  if (new Set(players.map(p => p.id)).size !== players.length) throw new Error('createGame: duplicate player id');
+
+  const s: GameState = {
+    version: 0,
+    rng: seedRng(opts.seed),
+    players: players.map(p => ({ id: p.id, name: p.name, hand: [], inPlay: [], removed: false })),
+    deck: ALL_CARD_IDS.filter(id => id !== BASIC_RULES_ID),
+    discard: [],
+    rules: [],
+    goals: [],
+    staging: [],
+    turn: {
+      player: players[0]!.id,
+      phase: 'start',
+      plays: 0,
+      drawnFromRule: 0,
+      usedOnce: [],
+      firstPlayDone: false,
+      extraTurns: 0,
+      steps: 0,
+      deadline: null,
+      pausedRemainingMs: null,
+    },
+    stack: [{ t: 'start-turn' }],
+    pending: [],
+    nextPromptId: 1,
+    winner: null,
+    ended: null,
+    log: [],
+    settings: { turnTimerMs: opts.turnTimerMs },
+  };
+
+  shuffle(s, s.deck);
+  const first = randInt(s, s.players.length);
+  s.turn.player = s.players[first]!.id;
+
+  for (let k = 0; k < s.players.length; k++) {
+    const p = s.players[(first + k) % s.players.length]!;
+    drawCards(s, p.id, OPENING_HAND, 'hand');
+  }
+  return s;
+}
