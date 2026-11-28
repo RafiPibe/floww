@@ -12,5 +12,12 @@
     "lib": ["ES2022"],
     "types": []
   },
-  "include": ["supabase/functions/_shared/rules/**/*.ts"]
+  "include": [
+    "supabase/functions/_shared/rules/**/*.ts",
+    "supabase/functions/_shared/server/**/*.ts"
+  ],
+  "exclude": [
+    "supabase/functions/_shared/server/http.ts",
+    "supabase/functions/_shared/server/postgresStore.ts"
+  ]
 }
