@@ -17,7 +17,7 @@ export const ACTIONS: CardDef[] = [
   a('second-wind', 'Second Wind', 'Catch your breath. When this turn ends, take another one.'),
   a('feast-for-all', 'Feast for All', 'Draw one card per player, then deal one to each player, yourself too. You decide who gets what.'),
   a('royal-bounty', 'Royal Bounty', 'The crown is generous: draw 3 cards, play 2, and discard the one nobody wanted.', [3, 2]),
-  a('scouting-party', 'Scouting Party', 'The scouts return with news: draw 2 cards and play them both.', [2]),
+  a('scouting-party', 'Scouting Party', 'The scouts return with news: draw 2 cards and play all of them.', [2]),
   a('lucky-find', 'Lucky Find', 'Something shiny in the hay! Draw 3 cards.', [3]),
   a('encore', 'Encore!', 'The crowd demands more! Pick one Action or New Rule out of the discard pile and play it on the spot.'),
   a('clean-slate', 'Clean Slate', 'Toss your hand on the discard pile, then refill it from the deck with the same count.'),
