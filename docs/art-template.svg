@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="560" viewBox="0 0 1040 560" font-family="Georgia, 'Times New Roman', serif">
+  <title>Floww card art template</title>
+  <desc>Left: the art box at full size, 600 x 450 px, with the 30 px safe area. Right: a sample card frame showing where the art box sits.</desc>
+  <rect width="1040" height="560" fill="#2A1A10"/>
+
+  <!-- Art box at full size: 600 x 450 px, placed at (30, 70) -->
+  <text x="30" y="40" fill="#F3E6C8" font-size="20">Art box: 600 x 450 px (4:3), saved as src/art/&lt;card-id&gt;.png/.svg/.webp</text>
+  <text x="30" y="60" fill="#D9C49A" font-size="15">Keep important parts inside the dashed safe area (30 px from each edge). Transparent is fine.</text>
+  <rect x="30" y="70" width="600" height="450" fill="#FFF9EC"/>
+  <rect x="60" y="100" width="540" height="390" fill="none" stroke="#B8321F" stroke-width="2" stroke-dasharray="10 8"/>
+  <line x1="30" y1="295" x2="630" y2="295" stroke="#C9A227" stroke-width="1" stroke-dasharray="4 6"/>
+  <line x1="330" y1="70" x2="330" y2="520" stroke="#C9A227" stroke-width="1" stroke-dasharray="4 6"/>
+  <rect x="30" y="70" width="600" height="450" fill="none" stroke="#2B1D14" stroke-width="2"/>
+  <text x="68" y="122" fill="#B8321F" font-size="15">safe area 540 x 390</text>
+  <text x="36" y="88" fill="#2B1D14" font-size="13">30 px</text>
+  <text x="600" y="512" fill="#2B1D14" font-size="13" text-anchor="end">600 x 450</text>
+  <g transform="translate(282 247) scale(2)" fill="none" stroke="#3F6B3A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.35">
+    <path d="M24 4l3 6v21h-6V10z M14 31h20 M24 31v8 M20 44h8"/>
+  </g>
+
+  <!-- Sample card frame, 300 x 420 (5:7) -->
+  <text x="700" y="64" fill="#F3E6C8" font-size="20">Sample card (5:7)</text>
+  <g transform="translate(700 80)">
+    <rect x="1" y="1" width="298" height="418" rx="9" fill="#F3E6C8" stroke="#C9A227" stroke-width="2"/>
+    <rect x="19" y="19" width="262" height="24" rx="5" fill="#3F6B3A"/>
+    <text x="150" y="36" fill="#FFF8E8" font-size="13" font-weight="bold" letter-spacing="2" text-anchor="middle">KEEPER</text>
+    <rect x="19" y="50" width="262" height="138" rx="6" fill="#FFF9EC" stroke="#3F6B3A" stroke-width="1.5"/>
+    <rect x="58" y="50" width="184" height="138" fill="none" stroke="#2B1D14" stroke-width="1"/>
+    <rect x="67.2" y="59.2" width="165.6" height="119.6" fill="none" stroke="#B8321F" stroke-width="1" stroke-dasharray="5 4"/>
+    <text x="150" y="116" fill="#2B1D14" font-size="14" text-anchor="middle">your art, scaled</text>
+    <text x="150" y="134" fill="#2B1D14" font-size="14" text-anchor="middle">to fit, never cropped</text>
+    <text x="150" y="232" fill="#2B1D14" font-size="36" text-anchor="middle">Sword</text>
+    <text x="150" y="266" fill="#2B1D14" font-size="17" font-style="italic" text-anchor="middle">Pointy end goes toward</text>
+    <text x="150" y="288" fill="#2B1D14" font-size="17" font-style="italic" text-anchor="middle">the trouble.</text>
+  </g>
+</svg>
