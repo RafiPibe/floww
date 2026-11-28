@@ -52,7 +52,8 @@ registerMoveHandler('play-random', (s, p) => {
 // --- use: Barter, Wandering Bard, Fortune Teller ----------------------------------
 
 registerMoveHandler('use', (s, p, m, now) => {
-  if (m.type !== 'use' || !Object.hasOwn(USE_RULES, m.rule)) return 'invalid-choice';
+  // Moves come from clients: only an exact string key of USE_RULES (hasOwn alone would coerce arrays and objects).
+  if (m.type !== 'use' || typeof m.rule !== 'string' || !Object.hasOwn(USE_RULES, m.rule)) return 'invalid-choice';
   if (s.turn.phase !== 'play') return 'wrong-phase';
   if (!s.rules.includes(USE_RULES[m.rule])) return 'rule-not-in-play';
   if (m.rule === 'barter') return useBarter(s, p);

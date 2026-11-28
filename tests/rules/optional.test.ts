@@ -191,3 +191,24 @@ test('use errors: wrong phase, rule not in play, unknown rule', () => {
   expect(err(applyMove(scenario({ rules: ['r-barter'] }), 'a', { type: 'use', rule: 'nope' } as unknown as Move, 0))).toBe('invalid-choice');
   expect(err(applyMove(scenario({ rules: ['r-barter'] }), 'b', use('barter'), 0))).toBe('not-your-turn');
 });
+
+test('use rejects a non-string rule (client input)', () => {
+  const asRule = (v: unknown) => ({ type: 'use', rule: v }) as unknown as Move;
+  const s = scenario({ rules: ['r-fortune-teller', 'r-barter', 'r-wandering-bard'], hands: { a: ['k-sword'] }, deck: ['k-gold', 'k-ale'] });
+  for (const v of [['fortune-teller'], ['barter'], ['wandering-bard'], 1, null, { toString: () => 'barter' }]) {
+    expect(applyMove(s, 'a', asRule(v), 0)).toEqual({ ok: false, error: 'invalid-choice' });
+  }
+  // Fortune Teller not in play: an array rule must not fall through to it.
+  const b = scenario({ rules: ['r-barter'], hands: { a: ['k-sword'] } });
+  expect(applyMove(b, 'a', asRule(['barter']), 0)).toEqual({ ok: false, error: 'invalid-choice' });
+  // After a real use, an array rule cannot sneak a second one.
+  const n = ok(applyMove(s, 'a', use('fortune-teller'), 0));
+  expect(applyMove(n, 'a', asRule(['fortune-teller']), 0)).toEqual({ ok: false, error: 'invalid-choice' });
+  expect(n.turn.usedOnce).toEqual(['fortune-teller']);
+});
+
+test('use while the Wandering Bard prompt is pending is rejected', () => {
+  const s = scenario({ rules: ['r-wandering-bard', 'r-fortune-teller'], hands: { a: ['g-charge', 'k-sword'] }, deck: ['k-gold'] });
+  const p = ok(applyMove(s, 'a', use('wandering-bard'), 0));
+  expect(err(applyMove(p, 'a', use('fortune-teller'), 0))).toBe('must-answer-prompt');
+});
