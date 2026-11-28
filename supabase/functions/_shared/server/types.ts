@@ -53,15 +53,20 @@ export interface GameCommit {
 
 export type ServerError =
   | 'bad-request' | 'not-found' | 'not-a-member' | 'not-host' | 'room-full' | 'name-taken' | 'bad-name'
-  | 'wrong-status' | 'not-enough-players' | 'stale-version' | 'not-gone' | 'too-early' | 'server-error'
-  | EngineError;
+  | 'wrong-status' | 'not-enough-players' | 'stale-version' | 'not-gone' | 'too-early' | 'too-many-rooms'
+  | 'server-error' | EngineError;
 
 export type HandlerResult<T> = { ok: true; data: T } | { ok: false; error: ServerError };
 
-/** Thrown by insertRoom ('code-taken') and insertPlayer on a uniqueness conflict. Handlers map it to a ServerError. */
+export type ConflictKind = 'code-taken' | 'seat-taken' | 'name-taken' | 'already-member' | 'not-lobby';
+
+/**
+ * Thrown by insertRoom ('code-taken') and insertPlayer (a uniqueness conflict, or 'not-lobby' when the room
+ * is not in the lobby). Handlers map it to a ServerError.
+ */
 export class StoreConflict extends Error {
-  readonly kind: 'code-taken' | 'seat-taken' | 'name-taken' | 'already-member';
-  constructor(kind: 'code-taken' | 'seat-taken' | 'name-taken' | 'already-member') {
+  readonly kind: ConflictKind;
+  constructor(kind: ConflictKind) {
     super(`store conflict: ${kind}`);
     this.name = 'StoreConflict';
     this.kind = kind;
@@ -78,10 +83,22 @@ export interface Store {
   updateRoom(id: string, patch: RoomPatch): Promise<void>;
   /** Players in seat order. */
   listPlayers(roomId: string): Promise<RoomPlayerRow[]>;
-  /** Throws StoreConflict ('already-member', 'seat-taken' or 'name-taken'), or Error('unknown-room'). */
+  /**
+   * Throws Error('unknown-room'), StoreConflict('not-lobby') when the room's status is not 'lobby' (checked
+   * before the uniqueness rules), or StoreConflict ('already-member', 'seat-taken' or 'name-taken').
+   */
   insertPlayer(row: RoomPlayerRow): Promise<void>;
   updatePlayer(roomId: string, userId: string, patch: Partial<Pick<RoomPlayerRow, 'lastSeen' | 'left'>>): Promise<void>;
   deletePlayer(roomId: string, userId: string): Promise<void>;
+  /**
+   * One atomic lobby leave. Returns 'wrong-status' when the room is not in the lobby and 'not-a-member' when
+   * the user has no row (or the room does not exist); both write nothing. Otherwise deletes the user's row,
+   * then finishes the room when no rows remain, or passes the host with the passHost rule (at `now`) when
+   * the user was host.
+   */
+  leaveLobby(roomId: string, userId: string, now: number): Promise<'ok' | 'wrong-status' | 'not-a-member'>;
+  /** How many rooms whose status is not 'finished' the user has a row in that is not left. */
+  countLiveRooms(userId: string): Promise<number>;
   getGame(id: string): Promise<GameRow | null>;
   /**
    * All or nothing: inserts the game, views and log rows and applies the room patch together, but only when

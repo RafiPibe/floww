@@ -1,5 +1,6 @@
 // Store on supabase-js, used by the Edge Functions with the secret key client. Plain reads and writes go
-// through PostgREST; the all or nothing writes call the create_game and commit_game Postgres functions.
+// through PostgREST; the all or nothing writes call the create_game, commit_game and leave_lobby Postgres
+// functions, and countLiveRooms calls count_live_rooms.
 // Rows are snake_case with timestamptz columns; the Store types are camelCase with epoch milliseconds.
 // Semantics follow memoryStore.ts.
 import type { PostgrestError, SupabaseClient } from 'npm:@supabase/supabase-js@2';
@@ -157,6 +158,8 @@ export class PostgresStore implements Store {
       left_at: row.left ? iso(row.lastSeen) : null,
     });
     if (!error) return;
+    // Raised by the room_players_require_lobby trigger, before any unique index is checked.
+    if (error.code === 'P0001' && error.message === 'room-not-lobby') throw new StoreConflict('not-lobby');
     if (violates(error, '23505', 'room_players_pkey')) throw new StoreConflict('already-member');
     if (violates(error, '23505', 'room_players_seat_key')) throw new StoreConflict('seat-taken');
     if (violates(error, '23505', 'room_players_name_key')) throw new StoreConflict('name-taken');
@@ -186,6 +189,22 @@ export class PostgresStore implements Store {
     if (!isUuid(roomId) || !isUuid(userId)) return;
     const { error } = await this.db.from('room_players').delete().eq('room_id', roomId).eq('user_id', userId);
     if (error) throw dbError('deletePlayer', error);
+  }
+
+  async leaveLobby(roomId: string, userId: string, now: number): Promise<'ok' | 'wrong-status' | 'not-a-member'> {
+    if (!isUuid(roomId) || !isUuid(userId)) return 'not-a-member';
+    const { data, error } = await this.db.rpc('leave_lobby', { p_room: roomId, p_user: userId, p_now: iso(now) });
+    if (error) throw dbError('leaveLobby', error);
+    if (data === 'ok' || data === 'wrong-status' || data === 'not-a-member') return data;
+    throw new Error(`leaveLobby: unexpected result ${JSON.stringify(data)}`);
+  }
+
+  async countLiveRooms(userId: string): Promise<number> {
+    if (!isUuid(userId)) return 0;
+    const { data, error } = await this.db.rpc('count_live_rooms', { p_user: userId });
+    if (error) throw dbError('countLiveRooms', error);
+    if (typeof data === 'number' && Number.isInteger(data)) return data;
+    throw new Error(`countLiveRooms: unexpected result ${JSON.stringify(data)}`);
   }
 
   async getGame(id: string): Promise<GameRow | null> {

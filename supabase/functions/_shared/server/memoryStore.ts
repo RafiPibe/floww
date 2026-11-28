@@ -1,6 +1,7 @@
 // In-memory Store for tests. Every read and write goes through a JSON round trip, so callers can never
 // mutate stored rows by holding a reference.
 import { sameName } from './codes.ts';
+import { passHost } from './lobby.ts';
 import { StoreConflict } from './types.ts';
 import type {
   GameCommit, GameRow, LogRow, RoomPatch, RoomPlayerRow, RoomRow, RoomStatus, Store,
@@ -75,7 +76,10 @@ export class MemoryStore implements Store {
   }
 
   async insertPlayer(row: RoomPlayerRow): Promise<void> {
-    if (!this.rooms.some(r => r.id === row.roomId)) throw new Error('unknown-room');
+    const room = this.rooms.find(r => r.id === row.roomId);
+    if (!room) throw new Error('unknown-room');
+    // Mirrors the room_players_require_lobby trigger, which runs before the unique indexes.
+    if (room.status !== 'lobby') throw new StoreConflict('not-lobby');
     const mates = this.players.filter(p => p.roomId === row.roomId);
     if (mates.some(p => p.userId === row.userId)) throw new StoreConflict('already-member');
     if (mates.some(p => p.seat === row.seat)) throw new StoreConflict('seat-taken');
@@ -90,6 +94,28 @@ export class MemoryStore implements Store {
 
   async deletePlayer(roomId: string, userId: string): Promise<void> {
     this.players = this.players.filter(p => !(p.roomId === roomId && p.userId === userId));
+  }
+
+  /** Mirrors leave_lobby. No await inside, so concurrent calls cannot interleave. */
+  async leaveLobby(roomId: string, userId: string, now: number): Promise<'ok' | 'wrong-status' | 'not-a-member'> {
+    const room = this.rooms.find(r => r.id === roomId);
+    if (!room) return 'not-a-member';
+    if (room.status !== 'lobby') return 'wrong-status';
+    const players = this.players.filter(p => p.roomId === roomId);
+    if (!players.some(p => p.userId === userId)) return 'not-a-member';
+    this.players = this.players.filter(p => !(p.roomId === roomId && p.userId === userId));
+    if (players.length === 1) {
+      room.status = 'finished';
+    } else if (room.hostId === userId) {
+      const next = passHost(players, userId, now);
+      if (next !== null) room.hostId = next;
+    }
+    return 'ok';
+  }
+
+  async countLiveRooms(userId: string): Promise<number> {
+    const live = new Set(this.rooms.filter(r => r.status !== 'finished').map(r => r.id));
+    return this.players.filter(p => p.userId === userId && !p.left && live.has(p.roomId)).length;
   }
 
   async getGame(id: string): Promise<GameRow | null> {

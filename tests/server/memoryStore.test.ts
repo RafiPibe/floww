@@ -257,3 +257,81 @@ test('createGame returns wrong-status and writes nothing when a seated player ha
   await store.updatePlayer('r1', 'u2', { left: false });
   expect(await store.createGame(...args)).toBe('ok');
 });
+
+test('insertPlayer throws not-lobby for a playing or finished room, before the uniqueness checks', async () => {
+  const store = new MemoryStore();
+  await store.insertRoom(room());
+  await store.insertPlayer(player());
+  await store.updateRoom('r1', { status: 'playing' });
+  await expect(store.insertPlayer(player({ userId: 'u2', name: 'Bo', seat: 1 }))).rejects.toMatchObject({ kind: 'not-lobby' });
+  await expect(store.insertPlayer(player({ userId: 'u2', name: 'Bo', seat: 1 }))).rejects.toBeInstanceOf(StoreConflict);
+  // Same user again: not-lobby wins over already-member, as the trigger fires before the unique index.
+  await expect(store.insertPlayer(player())).rejects.toMatchObject({ kind: 'not-lobby' });
+  await store.updateRoom('r1', { status: 'finished' });
+  await expect(store.insertPlayer(player({ userId: 'u2', name: 'Bo', seat: 1 }))).rejects.toMatchObject({ kind: 'not-lobby' });
+  expect(await store.listPlayers('r1')).toHaveLength(1);
+});
+
+test('leaveLobby: wrong-status outside the lobby, not-a-member without a row, both write nothing', async () => {
+  const store = new MemoryStore();
+  await store.insertRoom(room());
+  await seatBoth(store);
+  const before = store.snapshot();
+  expect(await store.leaveLobby('r1', 'ux', 1000)).toBe('not-a-member');
+  expect(await store.leaveLobby('nope', 'u1', 1000)).toBe('not-a-member');
+  expect(store.snapshot()).toEqual(before);
+  await store.updateRoom('r1', { status: 'playing' });
+  const playing = store.snapshot();
+  expect(await store.leaveLobby('r1', 'u1', 1000)).toBe('wrong-status');
+  expect(await store.leaveLobby('r1', 'ux', 1000)).toBe('wrong-status');
+  expect(store.snapshot()).toEqual(playing);
+});
+
+test('leaveLobby: host leaving passes to the next connected seat, wrapping; others keep the host', async () => {
+  const store = new MemoryStore();
+  await store.insertRoom(room({ hostId: 'u3' }));
+  const now = 100000;
+  await store.insertPlayer(player({ userId: 'u1', name: 'Ana', seat: 0, lastSeen: now }));
+  await store.insertPlayer(player({ userId: 'u2', name: 'Bo', seat: 1, lastSeen: now }));
+  await store.insertPlayer(player({ userId: 'u3', name: 'Cy', seat: 2, lastSeen: now }));
+  await store.insertPlayer(player({ userId: 'u4', name: 'Di', seat: 3, lastSeen: 0 }));
+  // After seat 2 comes seat 3 (stale), then wraps to seat 0 (connected).
+  expect(await store.leaveLobby('r1', 'u3', now)).toBe('ok');
+  expect((await store.getRoom('r1'))?.hostId).toBe('u1');
+  expect((await store.listPlayers('r1')).map(p => p.userId)).toEqual(['u1', 'u2', 'u4']);
+  expect(await store.leaveLobby('r1', 'u2', now)).toBe('ok');
+  expect((await store.getRoom('r1'))?.hostId).toBe('u1');
+  // Nobody connected: the next seat after the leaver.
+  expect(await store.leaveLobby('r1', 'u1', now + 10 * 60000)).toBe('ok');
+  expect((await store.getRoom('r1'))?.hostId).toBe('u4');
+  expect((await store.getRoom('r1'))?.status).toBe('lobby');
+});
+
+test('leaveLobby: the last leave finishes the room, also when two last leaves run at once', async () => {
+  const store = new MemoryStore();
+  await store.insertRoom(room());
+  await seatBoth(store);
+  const res = await Promise.all([store.leaveLobby('r1', 'u1', 1000), store.leaveLobby('r1', 'u2', 1000)]);
+  expect(res).toEqual(['ok', 'ok']);
+  expect(await store.listPlayers('r1')).toHaveLength(0);
+  expect((await store.getRoom('r1'))?.status).toBe('finished');
+  expect(await store.leaveLobby('r1', 'u1', 1000)).toBe('wrong-status');
+});
+
+test('countLiveRooms counts rooms not finished where the user has a row that is not left', async () => {
+  const store = new MemoryStore();
+  expect(await store.countLiveRooms('u1')).toBe(0);
+  await store.insertRoom(room({ id: 'a', code: 'AAAAA' }));
+  await store.insertRoom(room({ id: 'b', code: 'BBBBB' }));
+  await store.insertRoom(room({ id: 'c', code: 'CCCCC' }));
+  await store.insertRoom(room({ id: 'd', code: 'DDDDD' }));
+  for (const id of ['a', 'b', 'c', 'd']) await store.insertPlayer(player({ roomId: id }));
+  await store.insertPlayer(player({ roomId: 'a', userId: 'u2', name: 'Bo', seat: 1 }));
+  expect(await store.countLiveRooms('u1')).toBe(4);
+  await store.updateRoom('b', { status: 'playing' });
+  expect(await store.countLiveRooms('u1')).toBe(4);
+  await store.updateRoom('c', { status: 'finished' });
+  await store.updatePlayer('d', 'u1', { left: true });
+  expect(await store.countLiveRooms('u1')).toBe(2);
+  expect(await store.countLiveRooms('u2')).toBe(1);
+});

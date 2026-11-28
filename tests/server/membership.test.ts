@@ -341,16 +341,18 @@ test('removeGonePlayer removes a left row that the engine still lists as active,
   expect(await removeGonePlayer(t.d, 'u3', { roomId: t.roomId, target: 'u2' })).toEqual({ ok: false, error: 'bad-request' });
 });
 
-test('rematch: when the host row has left, any non-left member may start it and becomes host', async () => {
+test('rematch: when the host row has left, the passHost pick may start it and becomes host', async () => {
   const { store, d, roomId, gameId } = await started(3);
   await playToEnd(store, d, roomId, gameId);
   // Concurrent leaves left the host on a left row.
   await store.updatePlayer(roomId, 'u1', { left: true });
   expect(store.snapshot().rooms[0]!.hostId).toBe('u1');
-  const res = await rematch(d, 'u3', { roomId });
+  // Everyone is connected, so the pick is the next seat after u1: u2. u3 is not the pick.
+  expect(await rematch(d, 'u3', { roomId })).toEqual({ ok: false, error: 'not-host' });
+  const res = await rematch(d, 'u2', { roomId });
   if (!res.ok) throw new Error(res.error);
   const room = store.snapshot().rooms[0]!;
-  expect(room.hostId).toBe('u3');
+  expect(room.hostId).toBe('u2');
   expect(room.status).toBe('playing');
   expect(stateOf(store, res.data.gameId).players.map(p => p.id)).toEqual(['u2', 'u3']);
 });
@@ -363,4 +365,85 @@ test('leaving a finished room twice gives not-a-member; removeGonePlayer in a fi
   d.now = START + GONE_MS + 1;
   await store.updatePlayer(roomId, 'u1', { lastSeen: d.now });
   expect(await removeGonePlayer(d, 'u1', { roomId, target: 'u2' })).toEqual({ ok: false, error: 'wrong-status' });
+});
+
+test('rematch: when the host is disconnected, the passHost pick may start it and becomes host', async () => {
+  const { store, d, roomId, gameId } = await started(3);
+  await playToEnd(store, d, roomId, gameId);
+  d.now += CONNECTED_MS + 1;
+  // u1 (host) and u2 are stale, u3 is connected: the pick is u3.
+  await store.updatePlayer(roomId, 'u3', { lastSeen: d.now });
+  expect(await rematch(d, 'u2', { roomId })).toEqual({ ok: false, error: 'not-host' });
+  const before = store.snapshot().games.length;
+  const res = await rematch(d, 'u3', { roomId });
+  if (!res.ok) throw new Error(res.error);
+  const room = store.snapshot().rooms[0]!;
+  expect(room.hostId).toBe('u3');
+  expect(room.status).toBe('playing');
+  expect(store.snapshot().games).toHaveLength(before + 1);
+  expect(stateOf(store, res.data.gameId).players.map(p => p.id)).toEqual(['u1', 'u2', 'u3']);
+});
+
+test('leaveRoom in the lobby that loses the race with start-game leaves the new game instead', async () => {
+  const { store, d, roomId } = await lobby(3);
+  const real = store.leaveLobby.bind(store);
+  let raced = false;
+  store.leaveLobby = async (...args) => {
+    if (!raced) {
+      raced = true;
+      const s = await startGame(d, 'u1', { roomId });
+      if (!s.ok) throw new Error(s.error);
+    }
+    return real(...args);
+  };
+  expect(await leaveRoom(d, 'u2', { roomId })).toEqual({ ok: true, data: { left: true } });
+  const room = store.snapshot().rooms[0]!;
+  expect(room.status).toBe('playing');
+  const s1 = stateOf(store, room.currentGameId!);
+  expect(s1.players.find(p => p.id === 'u2')!.removed).toBe(true);
+  expect(rowOf(store, 'u2').left).toBe(true);
+  expect(countAllCards(s1)).toBe(TOTAL_CARDS);
+});
+
+test('removeGonePlayer heals a player active in the engine with no room row, without the gone wait', async () => {
+  const { store, d, roomId, gameId } = await started(3);
+  const v0 = stateOf(store, gameId).version;
+  // A lobby leave that raced the start before leave_lobby existed: the row is gone, the player is active.
+  await store.deletePlayer(roomId, 'u2');
+  const res = await removeGonePlayer(d, 'u3', { roomId, target: 'u2' });
+  expect(res).toEqual({ ok: true, data: { version: v0 + 1 } });
+  const s1 = stateOf(store, gameId);
+  expect(s1.players.find(p => p.id === 'u2')!.removed).toBe(true);
+  expect(countAllCards(s1)).toBe(TOTAL_CARDS);
+  // Now removed with no row: not a valid target.
+  expect(await removeGonePlayer(d, 'u3', { roomId, target: 'u2' })).toEqual({ ok: false, error: 'bad-request' });
+
+  // The caller must still be connected.
+  const t = await started(3);
+  await t.store.deletePlayer(t.roomId, 'u2');
+  t.d.now += CONNECTED_MS + 1;
+  expect(await removeGonePlayer(t.d, 'u3', { roomId: t.roomId, target: 'u2' })).toEqual({ ok: false, error: 'bad-request' });
+});
+
+test('removeGonePlayer: a retry that finds the target already removed by someone else returns ok', async () => {
+  const { store, d, roomId, gameId } = await started(3);
+  const v0 = stateOf(store, gameId).version;
+  d.now = START + GONE_MS + 1;
+  await store.updatePlayer(roomId, 'u1', { lastSeen: d.now });
+  await store.updatePlayer(roomId, 'u3', { lastSeen: d.now });
+  // Another caller commits the same removal first, so this caller's commit loses the race.
+  const real = store.commitGame.bind(store);
+  let raced = false;
+  store.commitGame = async c => {
+    if (!raced) {
+      raced = true;
+      await real(c);
+      return 'stale-version';
+    }
+    return real(c);
+  };
+  const res = await removeGonePlayer(d, 'u1', { roomId, target: 'u2' });
+  expect(res).toEqual({ ok: true, data: { version: v0 + 1 } });
+  expect(stateOf(store, gameId).version).toBe(v0 + 1);
+  expect(rowOf(store, 'u2').left).toBe(true);
 });

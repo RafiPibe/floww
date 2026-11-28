@@ -6,8 +6,9 @@ import {
 } from '../rules/index.ts';
 import type { GameState } from '../rules/index.ts';
 import type {
-  Deps, GameCommit, GameRow, HandlerResult, LogRow, RoomPlayerRow, RoomRow, ServerError,
+  Deps, GameCommit, GameRow, HandlerResult, LogRow, RoomPatch, RoomPlayerRow, RoomRow, ServerError,
 } from './types.ts';
+import { actsAsHost } from './lobby.ts';
 import { asRecord, fail } from './util.ts';
 
 export interface Membership {
@@ -77,7 +78,7 @@ export async function startGame(
   const m = await access(d, b.roomId, user);
   if (typeof m === 'string') return fail(m);
   const { room } = m;
-  if (room.hostId !== user) return fail('not-host');
+  if (!actsAsHost(room, m.players, user, d.now)) return fail('not-host');
   if (room.status !== 'lobby') return fail('wrong-status');
   const seated = m.players.filter(p => !p.left).sort((x, y) => x.seat - y.seat);
   if (seated.length < MIN_PLAYERS || seated.length > MAX_PLAYERS) return fail('not-enough-players');
@@ -89,9 +90,9 @@ export async function startGame(
   const gameId = d.random.uuid();
   const c = buildCommit(gameId, null, state, seated, 0);
   const row: GameRow = { id: gameId, roomId: room.id, state, version: state.version };
-  const res = await d.store.createGame(row, c.views, c.log, {
-    status: 'playing', currentGameId: gameId, settings: { ...room.settings, turnTimerMs },
-  }, 'lobby');
+  const patch: RoomPatch = { status: 'playing', currentGameId: gameId, settings: { ...room.settings, turnTimerMs } };
+  if (room.hostId !== user) patch.hostId = user;
+  const res = await d.store.createGame(row, c.views, c.log, patch, 'lobby');
   if (res === 'wrong-status') return fail('wrong-status');
   return { ok: true, data: { gameId, version: state.version } };
 }

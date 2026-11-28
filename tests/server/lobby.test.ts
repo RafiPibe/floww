@@ -195,3 +195,61 @@ test('create and join reject names with control characters as bad-name', async (
   const { d: d2, code } = await created();
   expect(await joinRoom(d2, 'u2', { code, name: 'Bo\n' })).toEqual({ ok: false, error: 'bad-name' });
 });
+
+test('leaveLobby uses one atomic store call: two last leaves at once finish the room', async () => {
+  const { store, d, roomId, code } = await created();
+  await joinRoom(d, 'u2', { code, name: 'Bo' });
+  const res = await Promise.all([leaveLobby(d, 'u1', roomId), leaveLobby(d, 'u2', roomId)]);
+  expect(res).toEqual([{ ok: true, data: { left: true } }, { ok: true, data: { left: true } }]);
+  expect(await store.listPlayers(roomId)).toHaveLength(0);
+  expect((await store.getRoom(roomId))?.status).toBe('finished');
+});
+
+test('leaveLobby gives wrong-status and keeps the row when the room starts before the delete', async () => {
+  const { store, d, roomId, code } = await created();
+  await joinRoom(d, 'u2', { code, name: 'Bo' });
+  const real = store.leaveLobby.bind(store);
+  store.leaveLobby = async (...args) => {
+    await store.updateRoom(roomId, { status: 'playing' });
+    return real(...args);
+  };
+  expect(await leaveLobby(d, 'u2', roomId)).toEqual({ ok: false, error: 'wrong-status' });
+  expect((await store.listPlayers(roomId)).map(p => p.userId)).toEqual(['u1', 'u2']);
+});
+
+test('join gives wrong-status and adds no row when the room starts between the read and the insert', async () => {
+  const { store, d, roomId, code } = await created();
+  const real = store.insertPlayer.bind(store);
+  store.insertPlayer = async r => {
+    await store.updateRoom(roomId, { status: 'playing' });
+    return real(r);
+  };
+  expect(await joinRoom(d, 'u2', { code, name: 'Bo' })).toEqual({ ok: false, error: 'wrong-status' });
+  expect((await store.listPlayers(roomId)).map(p => p.userId)).toEqual(['u1']);
+});
+
+test('too-many-rooms: a user may be in at most 3 rooms that are not finished', async () => {
+  const { store, d } = mk(1000, ['AAAAA', 'BBBBB', 'CCCCC', 'DDDDD', 'EEEEE', 'FFFFF']);
+  const ids: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const r = await createRoom(d, 'u1', { name: 'Ana' });
+    if (!r.ok) throw new Error(r.error);
+    ids.push(r.data.roomId);
+  }
+  expect(await createRoom(d, 'u1', { name: 'Ana' })).toEqual({ ok: false, error: 'too-many-rooms' });
+  expect(store.snapshot().rooms).toHaveLength(3);
+
+  // Joining a fourth room is refused too; rejoining a room the user is already in is not.
+  const other = await createRoom(d, 'u2', { name: 'Bo' });
+  if (!other.ok) throw new Error(other.error);
+  expect(await joinRoom(d, 'u1', { code: other.data.code, name: 'Ana' })).toEqual({ ok: false, error: 'too-many-rooms' });
+  expect(await joinRoom(d, 'u1', { code: 'AAAAA', name: 'Ana' })).toMatchObject({ ok: true });
+
+  // A finished room and a left row do not count.
+  await store.updateRoom(ids[0]!, { status: 'finished' });
+  expect(await joinRoom(d, 'u1', { code: other.data.code, name: 'Ana' })).toMatchObject({ ok: true });
+  expect(await createRoom(d, 'u1', { name: 'Ana' })).toEqual({ ok: false, error: 'too-many-rooms' });
+  await store.updateRoom(ids[1]!, { status: 'playing' });
+  await store.updatePlayer(ids[1]!, 'u1', { left: true });
+  expect(await createRoom(d, 'u1', { name: 'Ana' })).toMatchObject({ ok: true });
+});

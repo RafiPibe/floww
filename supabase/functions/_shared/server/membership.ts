@@ -4,7 +4,7 @@ import { createGame, MAX_PLAYERS, MIN_PLAYERS, removePlayer } from '../rules/ind
 import { CONNECTED_MS, GONE_MS } from './codes.ts';
 import { access, buildCommit, currentGame, lastSeqOf } from './game.ts';
 import type { Membership } from './game.ts';
-import { leaveLobby, passHost } from './lobby.ts';
+import { actsAsHost, leaveLobby, passHost } from './lobby.ts';
 import type { Deps, GameCommit, GameRow, HandlerResult, RoomPatch, RoomPlayerRow } from './types.ts';
 import { asRecord, fail } from './util.ts';
 
@@ -66,7 +66,12 @@ export async function leaveRoom(
   for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt++) {
     const m = await access(d, roomId, user);
     if (typeof m === 'string') return fail(m);
-    if (m.room.status === 'lobby') return leaveLobby(d, user, roomId);
+    if (m.room.status === 'lobby') {
+      const r = await leaveLobby(d, user, roomId);
+      // wrong-status means a start-game committed first: read again and leave the new game instead.
+      if (!r.ok && r.error === 'wrong-status') continue;
+      return r;
+    }
     if (m.room.status === 'finished') {
       await markLeft(d, m, user);
       return { ok: true, data: { left: true } };
@@ -91,14 +96,18 @@ export async function removeGonePlayer(
     if (typeof m === 'string') return fail(m);
     if (!isConnected(m.me, d.now)) return fail('bad-request');
     if (m.room.status !== 'playing') return fail('wrong-status');
+    if (target === user) return fail('bad-request');
     const row = m.players.find(p => p.userId === target);
-    if (!row || target === user) return fail('bad-request');
     const game = await currentGame(d, m.room);
-    if (row.left) {
-      // A row marked left while the engine still lists the player as active (a leave that raced a rematch)
-      // would stall the game, so it can be removed at once, without the gone wait.
+    if (!row || row.left) {
+      // A row that is left or missing while the engine still lists the player as active (a leave that raced a
+      // rematch or a start) would stall the game, so it can be removed at once, without the gone wait.
       const active = game.state.players.some(p => p.id === target && !p.removed);
-      if (!active) return fail('bad-request');
+      if (!active) {
+        // On a retry this means a concurrent removal of the same target won the race: the work is done.
+        if (attempt > 0) return { ok: true, data: { version: game.version } };
+        return fail('bad-request');
+      }
     } else if (!isGone(row, d.now)) {
       return fail('not-gone');
     }
@@ -123,11 +132,9 @@ export async function rematch(
   const m = await access(d, b.roomId, user);
   if (typeof m === 'string') return fail(m);
   const { room } = m;
-  // When the host's row has left (concurrent leaves can leave the role there), any member may rematch and
-  // takes over as host.
-  const hostRow = m.players.find(p => p.userId === room.hostId);
-  const hostGone = !hostRow || hostRow.left;
-  if (room.hostId !== user && !hostGone) return fail('not-host');
+  // When the host's row is left, missing or not connected, the player passHost picks may rematch and takes
+  // over as host in the same write.
+  if (!actsAsHost(room, m.players, user, d.now)) return fail('not-host');
   if (room.status !== 'finished') return fail('wrong-status');
   const seated = m.players.filter(p => !p.left).sort((x, y) => x.seat - y.seat);
   if (seated.length < MIN_PLAYERS || seated.length > MAX_PLAYERS) return fail('not-enough-players');

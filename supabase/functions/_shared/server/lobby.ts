@@ -2,11 +2,13 @@
 import { MAX_PLAYERS, TURN_TIMER_OPTIONS } from '../rules/index.ts';
 import { CODE_LENGTH, CONNECTED_MS, hasControlChar, normaliseName, sameName } from './codes.ts';
 import { StoreConflict } from './types.ts';
-import type { Deps, HandlerResult, RoomPlayerRow } from './types.ts';
+import type { Deps, HandlerResult, RoomPlayerRow, RoomRow } from './types.ts';
 import { asRecord, fail } from './util.ts';
 
 const CODE_ATTEMPTS = 5;
 const SEAT_ATTEMPTS = 6;
+/** A user may be a member (not left) of at most this many rooms that are not finished. */
+export const MAX_LIVE_ROOMS = 3;
 
 export async function createRoom(
   d: Deps, user: string, body: { name: unknown; turnTimerMs?: unknown },
@@ -18,6 +20,8 @@ export async function createRoom(
   const rawTimer = b.turnTimerMs;
   const timer = rawTimer === undefined ? null : rawTimer;
   if (timer !== null && (typeof timer !== 'number' || !TURN_TIMER_OPTIONS.includes(timer))) return fail('bad-request');
+  // A minimal spam guard. Two creates at once can both pass it; that is accepted.
+  if (await d.store.countLiveRooms(user) >= MAX_LIVE_ROOMS) return fail('too-many-rooms');
 
   const roomId = d.random.uuid();
   for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt++) {
@@ -61,6 +65,7 @@ export async function joinRoom(
     if (room.status !== 'lobby') return fail('wrong-status');
     if (players.length >= MAX_PLAYERS) return fail('room-full');
     if (players.some(p => sameName(p.name, name))) return fail('name-taken');
+    if (await d.store.countLiveRooms(user) >= MAX_LIVE_ROOMS) return fail('too-many-rooms');
 
     const taken = new Set(players.map(p => p.seat));
     let seat = 0;
@@ -71,26 +76,24 @@ export async function joinRoom(
     } catch (e) {
       if (!(e instanceof StoreConflict)) throw e;
       if (e.kind === 'name-taken') return fail('name-taken');
+      // The room started (or finished) between the read and the insert.
+      if (e.kind === 'not-lobby') return fail('wrong-status');
       // 'seat-taken' retries with a fresh read. 'already-member' also loops: the next read finds the row.
     }
   }
   throw new Error('joinRoom: could not take a seat after retries');
 }
 
+/**
+ * Leaves a lobby room: deletes the caller's row, finishes the room when it was the last row, and passes the
+ * host when the caller held it. One atomic store call, so a start-game that commits first gives
+ * 'wrong-status' and leaves the row in place.
+ */
 export async function leaveLobby(d: Deps, user: string, roomId: string): Promise<HandlerResult<{ left: true }>> {
   const room = await d.store.getRoom(roomId);
   if (!room) return fail('not-found');
-  const players = await d.store.listPlayers(roomId);
-  if (!players.some(p => p.userId === user)) return fail('not-a-member');
-  if (room.status !== 'lobby') return fail('wrong-status');
-
-  await d.store.deletePlayer(roomId, user);
-  if (players.length === 1) {
-    await d.store.updateRoom(roomId, { status: 'finished' });
-  } else if (room.hostId === user) {
-    const next = passHost(players, user, d.now);
-    if (next !== null) await d.store.updateRoom(roomId, { hostId: next });
-  }
+  const res = await d.store.leaveLobby(roomId, user, d.now);
+  if (res !== 'ok') return fail(res);
   return { ok: true, data: { left: true } };
 }
 
@@ -105,4 +108,16 @@ export function passHost(players: RoomPlayerRow[], leavingId: string, now: numbe
   const rest = ordered.filter(p => p.userId !== leavingId && !p.left);
   const connected = rest.find(p => now - p.lastSeen <= CONNECTED_MS);
   return (connected ?? rest[0])?.userId ?? null;
+}
+
+/**
+ * True when `user` may act as host: they are the host, or the host's row is left, missing or not connected
+ * and `user` is the player passHost would hand the role to. A caller who is not the host must take the role
+ * over in the same write.
+ */
+export function actsAsHost(room: RoomRow, players: RoomPlayerRow[], user: string, now: number): boolean {
+  if (room.hostId === user) return true;
+  const host = players.find(p => p.userId === room.hostId);
+  const absent = !host || host.left || now - host.lastSeen > CONNECTED_MS;
+  return absent && passHost(players, room.hostId, now) === user;
 }

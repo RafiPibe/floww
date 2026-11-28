@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { MemoryStore } from '../../supabase/functions/_shared/server/memoryStore.ts';
+import { CONNECTED_MS } from '../../supabase/functions/_shared/server/codes.ts';
 import { createRoom, joinRoom } from '../../supabase/functions/_shared/server/lobby.ts';
 import { buildCommit, claimTimeout, memberOf, playMove, startGame } from '../../supabase/functions/_shared/server/game.ts';
 import type { Deps, RoomPlayerRow } from '../../supabase/functions/_shared/server/types.ts';
@@ -316,4 +317,32 @@ test('startGame gives wrong-status and writes nothing when the room leaves the l
   expect(snap.games).toHaveLength(0);
   expect(snap.views).toHaveLength(0);
   expect(snap.log).toHaveLength(0);
+});
+
+test('startGame: when the host is disconnected, the passHost pick may start and becomes host', async () => {
+  const { store, d, roomId } = await lobby(4);
+  d.now = 1000 + CONNECTED_MS + 1;
+  // u1 (host) is stale, u2 is stale, u3 and u4 are connected: the pick after u1 is u3.
+  await store.updatePlayer(roomId, 'u3', { lastSeen: d.now });
+  await store.updatePlayer(roomId, 'u4', { lastSeen: d.now });
+  expect(await startGame(d, 'u2', { roomId })).toEqual({ ok: false, error: 'not-host' });
+  expect(await startGame(d, 'u4', { roomId })).toEqual({ ok: false, error: 'not-host' });
+  expect(store.snapshot().games).toHaveLength(0);
+  const res = await startGame(d, 'u3', { roomId });
+  if (!res.ok) throw new Error(res.error);
+  const room = store.snapshot().rooms[0]!;
+  expect(room.hostId).toBe('u3');
+  expect(room.status).toBe('playing');
+  expect(stateOf(store, res.data.gameId).players.map(p => p.id)).toEqual(['u1', 'u2', 'u3', 'u4']);
+});
+
+test('startGame: a connected host keeps the role; a host with no row passes it to the pick', async () => {
+  const { store, d, roomId } = await lobby(3);
+  // Everyone was seen at 1000, so the host is connected and nobody else may start.
+  expect(await startGame(d, 'u2', { roomId })).toEqual({ ok: false, error: 'not-host' });
+  await store.deletePlayer(roomId, 'u1');
+  expect(await startGame(d, 'u3', { roomId })).toEqual({ ok: false, error: 'not-host' });
+  const res = await startGame(d, 'u2', { roomId });
+  if (!res.ok) throw new Error(res.error);
+  expect(store.snapshot().rooms[0]!.hostId).toBe('u2');
 });
