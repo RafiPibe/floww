@@ -14,6 +14,9 @@ export interface RoomRow {
   createdAt: number;
 }
 
+/** The fields of a room that may change after insert. */
+export type RoomPatch = Partial<Omit<RoomRow, 'id' | 'code'>>;
+
 export interface RoomPlayerRow {
   roomId: string;
   userId: string;
@@ -55,7 +58,7 @@ export type ServerError =
 
 export type HandlerResult<T> = { ok: true; data: T } | { ok: false; error: ServerError };
 
-/** Thrown by insertRoom and insertPlayer on a uniqueness conflict. Handlers map it to a ServerError. */
+/** Thrown by insertRoom ('code-taken') and insertPlayer on a uniqueness conflict. Handlers map it to a ServerError. */
 export class StoreConflict extends Error {
   readonly kind: 'code-taken' | 'seat-taken' | 'name-taken' | 'already-member';
   constructor(kind: 'code-taken' | 'seat-taken' | 'name-taken' | 'already-member') {
@@ -67,12 +70,12 @@ export class StoreConflict extends Error {
 
 export interface Store {
   getRoom(id: string): Promise<RoomRow | null>;
-  /** The live (not finished) room with this code, else the newest finished one by createdAt, else null. */
+  /** The room with this code (codes are unique across all rooms), else null. */
   getRoomByCode(code: string): Promise<RoomRow | null>;
-  /** Throws StoreConflict('code-taken') when a room that is not finished already uses the code. */
+  /** Throws StoreConflict('code-taken') when any room, finished or not, already uses the code. */
   insertRoom(row: RoomRow): Promise<void>;
-  /** Throws StoreConflict('code-taken') when the patched room would share a code with another live room. */
-  updateRoom(id: string, patch: Partial<RoomRow>): Promise<void>;
+  /** A room's id and code never change after insert. */
+  updateRoom(id: string, patch: RoomPatch): Promise<void>;
   /** Players in seat order. */
   listPlayers(roomId: string): Promise<RoomPlayerRow[]>;
   /** Throws StoreConflict ('already-member', 'seat-taken' or 'name-taken'), or Error('unknown-room'). */
@@ -82,21 +85,21 @@ export interface Store {
   getGame(id: string): Promise<GameRow | null>;
   /**
    * All or nothing: inserts the game, views and log rows and applies the room patch together, but only when
-   * the room's current status equals expectedRoomStatus; otherwise it writes nothing and returns
-   * 'wrong-status'. Throws when row.version differs from row.state.version, on an unknown room or duplicate
-   * game, on a duplicate log key (game, seq, forUser), or StoreConflict('code-taken') when the patch
-   * duplicates a live code.
+   * the room's current status equals expectedRoomStatus and every player in row.state.players has a room
+   * row that is not left; otherwise it writes nothing and returns 'wrong-status'. Throws when row.version
+   * differs from row.state.version, on an unknown room or duplicate game, or on a duplicate log key
+   * (game, seq, forUser).
    */
   createGame(
     row: GameRow,
     views: Array<{ userId: string; view: PlayerView }>,
     log: LogRow[],
-    roomPatch: Partial<RoomRow>,
+    roomPatch: RoomPatch,
     expectedRoomStatus: RoomStatus,
   ): Promise<'ok' | 'wrong-status'>;
   /**
    * All or nothing. Returns 'stale-version' when the stored version differs from expectedVersion or the game
-   * does not exist. Throws on a duplicate log key or StoreConflict('code-taken') from the room status change.
+   * does not exist. Throws on a duplicate log key.
    */
   commitGame(commit: GameCommit): Promise<'ok' | 'stale-version'>;
 }

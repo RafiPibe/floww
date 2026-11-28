@@ -18,9 +18,16 @@ const engineState = (version: number): GameState => {
 };
 const viewsOf = (s: GameState) => s.players.map(p => ({ userId: p.id, view: toPlayerView(s, p.id) }));
 
+/** Rows for the players of engineState: u1 and u2. */
+async function seatBoth(store: MemoryStore, roomId = 'r1') {
+  await store.insertPlayer(player({ roomId }));
+  await store.insertPlayer(player({ roomId, userId: 'u2', name: 'Bo', seat: 1 }));
+}
+
 async function seeded() {
   const store = new MemoryStore();
   await store.insertRoom(room());
+  await seatBoth(store);
   const s3 = engineState(3);
   await store.createGame({ id: 'g1', roomId: 'r1', state: s3, version: 3 }, viewsOf(s3),
     [{ seq: 1, forUser: null, text: 'hello' }], { status: 'playing', currentGameId: 'g1' }, 'lobby');
@@ -51,8 +58,6 @@ test('MemoryStore.commitGame is all or nothing on version mismatch', async () =>
 
 test('commitGame succeeds, appends log and applies room changes', async () => {
   const { store } = await seeded();
-  await store.insertPlayer(player());
-  await store.insertPlayer(player({ userId: 'u2', name: 'Bo', seat: 1 }));
   const s4 = engineState(4);
   const res = await store.commitGame({
     gameId: 'g1', expectedVersion: 3, state: s4, views: viewsOf(s4),
@@ -79,14 +84,16 @@ test('failNextCommit makes exactly the next commit stale with nothing written', 
   expect(await store.commitGame(commit)).toBe('ok');
 });
 
-test('MemoryStore.insertRoom rejects a duplicate live code', async () => {
+test('MemoryStore.insertRoom rejects a duplicate code, even of a finished room', async () => {
   const store = new MemoryStore();
   await store.insertRoom(room());
   await expect(store.insertRoom(room({ id: 'r2' }))).rejects.toMatchObject({ kind: 'code-taken' });
   await expect(store.insertRoom(room({ id: 'r2' }))).rejects.toBeInstanceOf(StoreConflict);
   await store.updateRoom('r1', { status: 'finished' });
-  await store.insertRoom(room({ id: 'r3' }));
-  expect((await store.getRoomByCode('ABCDE'))?.id).toBe('r3');
+  const before = store.snapshot();
+  await expect(store.insertRoom(room({ id: 'r3' }))).rejects.toMatchObject({ kind: 'code-taken' });
+  expect(store.snapshot()).toEqual(before);
+  expect((await store.getRoomByCode('ABCDE'))?.id).toBe('r1');
 });
 
 test('MemoryStore.insertPlayer rejects a duplicate seat or a name differing only by case', async () => {
@@ -140,37 +147,16 @@ test('insertPlayer rejects a duplicate user in a room and an unknown room', asyn
   expect(await store.listPlayers('r1')).toHaveLength(1);
 });
 
-test('room patches cannot create a live duplicate code', async () => {
+test('room codes never change: updateRoom and createGame patches cannot carry a code', async () => {
   const store = new MemoryStore();
   await store.insertRoom(room({ status: 'finished' }));
-  await store.insertRoom(room({ id: 'r2' }));
-  await expect(store.updateRoom('r1', { status: 'playing' })).rejects.toMatchObject({ kind: 'code-taken' });
-  expect((await store.getRoom('r1'))?.status).toBe('finished');
-  await store.insertRoom(room({ id: 'r3', code: 'QQQQQ' }));
-  await expect(store.updateRoom('r3', { code: 'ABCDE' })).rejects.toMatchObject({ kind: 'code-taken' });
-  expect((await store.getRoom('r3'))?.code).toBe('QQQQQ');
-});
-
-test('createGame and commitGame reject a room patch that duplicates a live code, writing nothing', async () => {
-  const store = new MemoryStore();
-  await store.insertRoom(room({ status: 'finished' }));
-  await store.insertRoom(room({ id: 'r2' }));
-  const s = engineState(1);
-  const before = store.snapshot();
-  await expect(store.createGame({ id: 'g1', roomId: 'r1', state: s, version: 1 }, viewsOf(s), [], { status: 'playing' }, 'finished'))
-    .rejects.toMatchObject({ kind: 'code-taken' });
-  expect(store.snapshot()).toEqual(before);
-  // Rematch path: finished room with a game goes back to playing while another live room holds the code.
-  await store.updateRoom('r2', { status: 'finished' });
-  expect(await store.createGame({ id: 'g1', roomId: 'r1', state: s, version: 1 }, viewsOf(s), [], { status: 'playing', currentGameId: 'g1' }, 'finished'))
-    .toBe('ok');
-  await store.updateRoom('r1', { status: 'finished' });
-  await store.insertRoom(room({ id: 'r4' }));
-  const mid = store.snapshot();
-  const s2 = engineState(2);
-  await expect(store.commitGame({ gameId: 'g1', expectedVersion: 1, state: s2, views: viewsOf(s2), log: [], roomStatus: 'playing' }))
-    .rejects.toMatchObject({ kind: 'code-taken' });
-  expect(store.snapshot()).toEqual(mid);
+  await store.insertRoom(room({ id: 'r2', code: 'QQQQQ' }));
+  // A finished room goes back to playing without any code check (rematch).
+  await store.updateRoom('r1', { status: 'playing' });
+  expect((await store.getRoom('r1'))?.status).toBe('playing');
+  // @ts-expect-error code is not part of a room patch
+  const patch: Parameters<MemoryStore['updateRoom']>[1] = { code: 'ABCDE' };
+  void patch;
 });
 
 test('game_log is unique on (game, seq, forUser) and writes nothing on a duplicate', async () => {
@@ -186,6 +172,7 @@ test('game_log is unique on (game, seq, forUser) and writes nothing on a duplica
   expect(await store.commitGame({ ...base, log: [{ seq: 1, forUser: 'u1', text: 'p' }, { seq: 2, forUser: null, text: 'q' }] })).toBe('ok');
   const s = engineState(1);
   await store.insertRoom(room({ id: 'r2', code: 'LMNPQ' }));
+  await seatBoth(store, 'r2');
   await expect(store.createGame({ id: 'g2', roomId: 'r2', state: s, version: 1 }, [], [
     { seq: 1, forUser: null, text: 'a' }, { seq: 1, forUser: null, text: 'b' },
   ], {}, 'lobby')).rejects.toThrow('log-duplicate');
@@ -207,13 +194,10 @@ test('commitGame on a missing game is stale-version', async () => {
   expect(await store.commitGame({ gameId: 'nope', expectedVersion: 1, state: s, views: [], log: [] })).toBe('stale-version');
 });
 
-test('getRoomByCode falls back to the newest finished room by createdAt', async () => {
+test('getRoomByCode is a plain lookup', async () => {
   const store = new MemoryStore();
-  await store.insertRoom(room({ id: 'new', status: 'finished', createdAt: 3000 }));
-  await store.insertRoom(room({ id: 'old', status: 'finished', createdAt: 1000 }));
-  expect((await store.getRoomByCode('ABCDE'))?.id).toBe('new');
-  await store.insertRoom(room({ id: 'live', createdAt: 500 }));
-  expect((await store.getRoomByCode('ABCDE'))?.id).toBe('live');
+  await store.insertRoom(room({ id: 'old', status: 'finished' }));
+  expect((await store.getRoomByCode('ABCDE'))?.id).toBe('old');
   expect(await store.getRoomByCode('XXXXX')).toBeNull();
 });
 
@@ -227,6 +211,7 @@ test('commitGame upserts views without duplicating rows', async () => {
 test('createGame writes nothing and returns wrong-status when the room status differs from the expected one', async () => {
   const store = new MemoryStore();
   await store.insertRoom(room());
+  await seatBoth(store);
   const s = engineState(1);
   const before = store.snapshot();
   expect(await store.createGame({ id: 'g1', roomId: 'r1', state: s, version: 1 }, viewsOf(s),
@@ -235,4 +220,24 @@ test('createGame writes nothing and returns wrong-status when the room status di
   expect(await store.createGame({ id: 'g1', roomId: 'r1', state: s, version: 1 }, viewsOf(s),
     [{ seq: 1, forUser: null, text: 'a' }], { status: 'playing', currentGameId: 'g1' }, 'lobby')).toBe('ok');
   expect(store.snapshot().rooms[0]?.status).toBe('playing');
+});
+
+test('createGame returns wrong-status and writes nothing when a seated player has left or has no row', async () => {
+  const store = new MemoryStore();
+  await store.insertRoom(room());
+  await store.insertPlayer(player());
+  const s = engineState(1);
+  const args: Parameters<MemoryStore['createGame']> = [{ id: 'g1', roomId: 'r1', state: s, version: 1 }, viewsOf(s),
+    [{ seq: 1, forUser: null, text: 'a' }], { status: 'playing', currentGameId: 'g1' }, 'lobby'];
+  const before = store.snapshot();
+  // u2 has no row.
+  expect(await store.createGame(...args)).toBe('wrong-status');
+  expect(store.snapshot()).toEqual(before);
+  // u2 has a left row.
+  await store.insertPlayer(player({ userId: 'u2', name: 'Bo', seat: 1, left: true }));
+  const mid = store.snapshot();
+  expect(await store.createGame(...args)).toBe('wrong-status');
+  expect(store.snapshot()).toEqual(mid);
+  await store.updatePlayer('r1', 'u2', { left: false });
+  expect(await store.createGame(...args)).toBe('ok');
 });

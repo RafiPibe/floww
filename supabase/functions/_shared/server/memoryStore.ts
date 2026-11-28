@@ -3,7 +3,7 @@
 import { sameName } from './codes.ts';
 import { StoreConflict } from './types.ts';
 import type {
-  GameCommit, GameRow, LogRow, RoomPlayerRow, RoomRow, RoomStatus, Store,
+  GameCommit, GameRow, LogRow, RoomPatch, RoomPlayerRow, RoomRow, RoomStatus, Store,
 } from './types.ts';
 import type { PlayerView } from '../rules/index.ts';
 
@@ -11,6 +11,14 @@ type ViewRow = { gameId: string; userId: string; view: PlayerView };
 type StoredLog = LogRow & { gameId: string };
 
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+/** Drops id and code from a patch that slipped past the type, as the database never updates them. */
+function stripKeys(patch: RoomPatch): RoomPatch {
+  const p = { ...patch } as Partial<RoomRow>;
+  delete p.id;
+  delete p.code;
+  return p;
+}
 
 export class MemoryStore implements Store {
   private rooms: RoomRow[] = [];
@@ -36,31 +44,19 @@ export class MemoryStore implements Store {
   }
 
   async getRoomByCode(code: string): Promise<RoomRow | null> {
-    const live = this.rooms.find(x => x.code === code && x.status !== 'finished');
-    const newest = this.rooms.filter(x => x.code === code).sort((a, b) => b.createdAt - a.createdAt)[0];
-    const r = live ?? newest;
+    const r = this.rooms.find(x => x.code === code);
     return r ? copy(r) : null;
   }
 
+  /** Mirrors the unique index on room codes, which covers finished rooms too. */
   async insertRoom(row: RoomRow): Promise<void> {
-    this.assertCodeFree(row.id, row.code, row.status);
+    if (this.rooms.some(x => x.code === row.code)) throw new StoreConflict('code-taken');
     this.rooms.push(copy(row));
   }
 
-  async updateRoom(id: string, patch: Partial<RoomRow>): Promise<void> {
+  async updateRoom(id: string, patch: RoomPatch): Promise<void> {
     const r = this.rooms.find(x => x.id === id);
-    if (!r) return;
-    const p = copy(patch);
-    this.assertCodeFree(id, p.code ?? r.code, p.status ?? r.status);
-    Object.assign(r, p);
-  }
-
-  /** Mirrors the partial unique index on live room codes. */
-  private assertCodeFree(roomId: string, code: string, status: RoomStatus): void {
-    if (status === 'finished') return;
-    if (this.rooms.some(x => x.id !== roomId && x.code === code && x.status !== 'finished')) {
-      throw new StoreConflict('code-taken');
-    }
+    if (r) Object.assign(r, stripKeys(copy(patch)));
   }
 
   /** Mirrors the unique index on (game, seq, forUser). Checks the batch against stored rows and itself. */
@@ -105,21 +101,22 @@ export class MemoryStore implements Store {
     row: GameRow,
     views: Array<{ userId: string; view: PlayerView }>,
     log: LogRow[],
-    roomPatch: Partial<RoomRow>,
+    roomPatch: RoomPatch,
     expectedRoomStatus: RoomStatus,
   ): Promise<'ok' | 'wrong-status'> {
     // Validate and copy everything first, then apply, so a failure leaves nothing written.
     const room = this.rooms.find(x => x.id === row.roomId);
     if (!room) throw new Error(`createGame: unknown room ${row.roomId}`);
     if (room.status !== expectedRoomStatus) return 'wrong-status';
+    const seated = (id: string) => this.players.some(p => p.roomId === room.id && p.userId === id && !p.left);
+    if (!row.state.players.every(p => seated(p.id))) return 'wrong-status';
     if (this.games.some(g => g.id === row.id)) throw new Error(`createGame: duplicate game ${row.id}`);
     if (row.version !== row.state.version) throw new Error('version-mismatch');
     const game = copy(row);
     const viewRows = views.map(v => ({ gameId: row.id, ...copy(v) }));
     const logRows = log.map(l => ({ gameId: row.id, ...copy(l) }));
-    const patch = copy(roomPatch);
+    const patch = stripKeys(copy(roomPatch));
     this.assertLogFree(row.id, log);
-    this.assertCodeFree(room.id, patch.code ?? room.code, patch.status ?? room.status);
     this.games.push(game);
     this.views.push(...viewRows);
     this.log.push(...logRows);
@@ -137,7 +134,6 @@ export class MemoryStore implements Store {
     const c = copy(commit);
     const room = this.rooms.find(r => r.id === game.roomId);
     this.assertLogFree(c.gameId, c.log);
-    if (room) this.assertCodeFree(room.id, room.code, c.roomStatus ?? room.status);
     game.state = c.state;
     game.version = c.state.version;
     for (const v of c.views) {

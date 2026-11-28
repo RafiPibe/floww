@@ -3,15 +3,10 @@ import { MAX_PLAYERS, TURN_TIMER_OPTIONS } from '../rules/index.ts';
 import { CODE_LENGTH, CONNECTED_MS, normaliseName, sameName } from './codes.ts';
 import { StoreConflict } from './types.ts';
 import type { Deps, HandlerResult, RoomPlayerRow } from './types.ts';
+import { asRecord, fail } from './util.ts';
 
 const CODE_ATTEMPTS = 5;
 const SEAT_ATTEMPTS = 6;
-
-const fail = (error: Extract<HandlerResult<never>, { ok: false }>['error']): HandlerResult<never> => ({ ok: false, error });
-
-function asRecord(body: unknown): Record<string, unknown> | null {
-  return typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
-}
 
 export async function createRoom(
   d: Deps, user: string, body: { name: unknown; turnTimerMs?: unknown },

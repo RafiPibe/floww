@@ -311,3 +311,56 @@ test('rematch gives wrong-status and writes nothing when the room status changes
   expect(await rematch(d, 'u1', { roomId })).toEqual({ ok: false, error: 'wrong-status' });
   expect(store.snapshot().games).toHaveLength(before);
 });
+
+test('removeGonePlayer removes a left row that the engine still lists as active, without the gone wait', async () => {
+  const { store, d, roomId, gameId } = await started(3);
+  await playToEnd(store, d, roomId, gameId);
+  const r = await rematch(d, 'u1', { roomId });
+  if (!r.ok) throw new Error(r.error);
+  // A finished-room leave that raced the rematch: the row is left but u2 is active in the new game.
+  await store.updatePlayer(roomId, 'u2', { left: true });
+  const s0 = stateOf(store, r.data.gameId);
+  expect(s0.players.find(p => p.id === 'u2')!.removed).toBe(false);
+  expect(await leaveRoom(d, 'u2', { roomId })).toEqual({ ok: false, error: 'not-a-member' });
+
+  await store.updatePlayer(roomId, 'u3', { lastSeen: d.now });
+  const res = await removeGonePlayer(d, 'u3', { roomId, target: 'u2' });
+  expect(res).toEqual({ ok: true, data: { version: s0.version + 1 } });
+  const s1 = stateOf(store, r.data.gameId);
+  expect(s1.players.find(p => p.id === 'u2')!.removed).toBe(true);
+  expect(countAllCards(s1)).toBe(TOTAL_CARDS);
+  expect(rowOf(store, 'u2').left).toBe(true);
+
+  // The caller must still be connected.
+  const t = await started(3);
+  await playToEnd(t.store, t.d, t.roomId, t.gameId);
+  const r2 = await rematch(t.d, 'u1', { roomId: t.roomId });
+  if (!r2.ok) throw new Error(r2.error);
+  await t.store.updatePlayer(t.roomId, 'u2', { left: true });
+  t.d.now += CONNECTED_MS + 1;
+  expect(await removeGonePlayer(t.d, 'u3', { roomId: t.roomId, target: 'u2' })).toEqual({ ok: false, error: 'bad-request' });
+});
+
+test('rematch: when the host row has left, any non-left member may start it and becomes host', async () => {
+  const { store, d, roomId, gameId } = await started(3);
+  await playToEnd(store, d, roomId, gameId);
+  // Concurrent leaves left the host on a left row.
+  await store.updatePlayer(roomId, 'u1', { left: true });
+  expect(store.snapshot().rooms[0]!.hostId).toBe('u1');
+  const res = await rematch(d, 'u3', { roomId });
+  if (!res.ok) throw new Error(res.error);
+  const room = store.snapshot().rooms[0]!;
+  expect(room.hostId).toBe('u3');
+  expect(room.status).toBe('playing');
+  expect(stateOf(store, res.data.gameId).players.map(p => p.id)).toEqual(['u2', 'u3']);
+});
+
+test('leaving a finished room twice gives not-a-member; removeGonePlayer in a finished room gives wrong-status', async () => {
+  const { store, d, roomId, gameId } = await started(3);
+  await playToEnd(store, d, roomId, gameId);
+  expect((await leaveRoom(d, 'u3', { roomId })).ok).toBe(true);
+  expect(await leaveRoom(d, 'u3', { roomId })).toEqual({ ok: false, error: 'not-a-member' });
+  d.now = START + GONE_MS + 1;
+  await store.updatePlayer(roomId, 'u1', { lastSeen: d.now });
+  expect(await removeGonePlayer(d, 'u1', { roomId, target: 'u2' })).toEqual({ ok: false, error: 'wrong-status' });
+});

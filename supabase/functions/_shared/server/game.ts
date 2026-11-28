@@ -8,12 +8,7 @@ import type { GameState } from '../rules/index.ts';
 import type {
   Deps, GameCommit, GameRow, HandlerResult, LogRow, RoomPlayerRow, RoomRow, ServerError,
 } from './types.ts';
-
-const fail = (error: ServerError): HandlerResult<never> => ({ ok: false, error });
-
-function asRecord(body: unknown): Record<string, unknown> | null {
-  return typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
-}
+import { asRecord, fail } from './util.ts';
 
 export interface Membership {
   room: RoomRow;
@@ -22,7 +17,7 @@ export interface Membership {
 }
 
 /** The room, its players and the caller's row, or an error: 'not-found' for an unknown room, 'not-a-member' otherwise. */
-async function access(d: Deps, roomId: string, user: string): Promise<Membership | ServerError> {
+export async function access(d: Deps, roomId: string, user: string): Promise<Membership | ServerError> {
   const room = await d.store.getRoom(roomId);
   if (!room) return 'not-found';
   const players = await d.store.listPlayers(roomId);
@@ -101,15 +96,20 @@ export async function startGame(
   return { ok: true, data: { gameId, version: state.version } };
 }
 
+/** The room's current game. Throws when a playing room has none, which only a broken store can cause. */
+export async function currentGame(d: Deps, room: RoomRow): Promise<GameRow> {
+  const gameId = room.currentGameId;
+  const game = gameId === null ? null : await d.store.getGame(gameId);
+  if (!game) throw new Error(`room ${room.id} is playing but has no current game`);
+  return game;
+}
+
 /** Membership, a playing room, and its current game. */
 async function loadPlaying(d: Deps, roomId: string, user: string): Promise<{ m: Membership; game: GameRow } | ServerError> {
   const m = await access(d, roomId, user);
   if (typeof m === 'string') return m;
   if (m.room.status !== 'playing') return 'wrong-status';
-  const gameId = m.room.currentGameId;
-  const game = gameId === null ? null : await d.store.getGame(gameId);
-  if (!game) throw new Error(`room ${roomId} is playing but has no current game`);
-  return { m, game };
+  return { m, game: await currentGame(d, m.room) };
 }
 
 /** The seq of the last log entry in a state read from the store, or 0 for an empty log. */

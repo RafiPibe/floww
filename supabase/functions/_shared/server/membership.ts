@@ -2,19 +2,14 @@
 // start a rematch. Presence itself (the heartbeat) is a Postgres function; this module only reads lastSeen.
 import { createGame, MAX_PLAYERS, MIN_PLAYERS, removePlayer } from '../rules/index.ts';
 import { CONNECTED_MS, GONE_MS } from './codes.ts';
-import { buildCommit, lastSeqOf, memberOf } from './game.ts';
+import { access, buildCommit, currentGame, lastSeqOf } from './game.ts';
 import type { Membership } from './game.ts';
 import { leaveLobby, passHost } from './lobby.ts';
-import type { Deps, GameCommit, GameRow, HandlerResult, RoomPlayerRow, ServerError } from './types.ts';
+import type { Deps, GameCommit, GameRow, HandlerResult, RoomPatch, RoomPlayerRow } from './types.ts';
+import { asRecord, fail } from './util.ts';
 
 /** How many times leaving or removal re-reads and retries after losing a commit race. */
 const COMMIT_ATTEMPTS = 3;
-
-const fail = (error: ServerError): HandlerResult<never> => ({ ok: false, error });
-
-function asRecord(body: unknown): Record<string, unknown> | null {
-  return typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
-}
 
 /** Seen within the last CONNECTED_MS (inclusive). */
 export function isConnected(row: Pick<RoomPlayerRow, 'lastSeen'>, now: number): boolean {
@@ -24,13 +19,6 @@ export function isConnected(row: Pick<RoomPlayerRow, 'lastSeen'>, now: number): 
 /** Not seen for more than GONE_MS. Exactly GONE_MS is not gone yet. */
 export function isGone(row: Pick<RoomPlayerRow, 'lastSeen'>, now: number): boolean {
   return now - row.lastSeen > GONE_MS;
-}
-
-/** memberOf, with 'not-found' for an unknown room and 'not-a-member' for a stranger or a player who left. */
-async function member(d: Deps, roomId: string, user: string): Promise<Membership | ServerError> {
-  const m = await memberOf(d, roomId, user);
-  if (m) return m;
-  return (await d.store.getRoom(roomId)) ? 'not-a-member' : 'not-found';
 }
 
 /** The new host when `leaving` is the host and somebody else can take over, else undefined (no change). */
@@ -68,13 +56,6 @@ async function removeFromGame(
   return res === 'stale-version' ? 'stale-version' : next.version;
 }
 
-async function currentGame(d: Deps, m: Membership): Promise<GameRow> {
-  const gameId = m.room.currentGameId;
-  const game = gameId === null ? null : await d.store.getGame(gameId);
-  if (!game) throw new Error(`room ${m.room.id} is playing but has no current game`);
-  return game;
-}
-
 export async function leaveRoom(
   d: Deps, user: string, body: { roomId: unknown },
 ): Promise<HandlerResult<{ left: true }>> {
@@ -83,14 +64,14 @@ export async function leaveRoom(
   const roomId = b.roomId;
 
   for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt++) {
-    const m = await member(d, roomId, user);
+    const m = await access(d, roomId, user);
     if (typeof m === 'string') return fail(m);
     if (m.room.status === 'lobby') return leaveLobby(d, user, roomId);
     if (m.room.status === 'finished') {
       await markLeft(d, m, user);
       return { ok: true, data: { left: true } };
     }
-    const game = await currentGame(d, m);
+    const game = await currentGame(d, m.room);
     const res = await removeFromGame(d, m, game, user);
     if (res !== 'stale-version') return { ok: true, data: { left: true } };
   }
@@ -106,15 +87,22 @@ export async function removeGonePlayer(
   const target = b.target;
 
   for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt++) {
-    const m = await member(d, roomId, user);
+    const m = await access(d, roomId, user);
     if (typeof m === 'string') return fail(m);
     if (!isConnected(m.me, d.now)) return fail('bad-request');
     if (m.room.status !== 'playing') return fail('wrong-status');
     const row = m.players.find(p => p.userId === target);
-    if (!row || row.left || target === user) return fail('bad-request');
-    if (!isGone(row, d.now)) return fail('not-gone');
+    if (!row || target === user) return fail('bad-request');
+    const game = await currentGame(d, m.room);
+    if (row.left) {
+      // A row marked left while the engine still lists the player as active (a leave that raced a rematch)
+      // would stall the game, so it can be removed at once, without the gone wait.
+      const active = game.state.players.some(p => p.id === target && !p.removed);
+      if (!active) return fail('bad-request');
+    } else if (!isGone(row, d.now)) {
+      return fail('not-gone');
+    }
 
-    const game = await currentGame(d, m);
     const res = await removeFromGame(d, m, game, target);
     if (res === 'stale-version') continue;
     try {
@@ -132,10 +120,14 @@ export async function rematch(
 ): Promise<HandlerResult<{ gameId: string; version: number }>> {
   const b = asRecord(body);
   if (!b || typeof b.roomId !== 'string') return fail('bad-request');
-  const m = await member(d, b.roomId, user);
+  const m = await access(d, b.roomId, user);
   if (typeof m === 'string') return fail(m);
   const { room } = m;
-  if (room.hostId !== user) return fail('not-host');
+  // When the host's row has left (concurrent leaves can leave the role there), any member may rematch and
+  // takes over as host.
+  const hostRow = m.players.find(p => p.userId === room.hostId);
+  const hostGone = !hostRow || hostRow.left;
+  if (room.hostId !== user && !hostGone) return fail('not-host');
   if (room.status !== 'finished') return fail('wrong-status');
   const seated = m.players.filter(p => !p.left).sort((x, y) => x.seat - y.seat);
   if (seated.length < MIN_PLAYERS || seated.length > MAX_PLAYERS) return fail('not-enough-players');
@@ -146,7 +138,9 @@ export async function rematch(
   const gameId = d.random.uuid();
   const c = buildCommit(gameId, null, state, seated, 0);
   const row: GameRow = { id: gameId, roomId: room.id, state, version: state.version };
-  const res = await d.store.createGame(row, c.views, c.log, { status: 'playing', currentGameId: gameId }, 'finished');
+  const patch: RoomPatch = { status: 'playing', currentGameId: gameId };
+  if (room.hostId !== user) patch.hostId = user;
+  const res = await d.store.createGame(row, c.views, c.log, patch, 'finished');
   if (res === 'wrong-status') return fail('wrong-status');
   return { ok: true, data: { gameId, version: state.version } };
 }
