@@ -55,3 +55,11 @@ test('seedRng normalizes to unsigned 32-bit', () => {
   expect(seedRng(42)).toBe(42);
   expect(seedRng(-1)).toBe(0xffffffff);
 });
+
+test('randInt throws RangeError for n < 1 or non-integer n', () => {
+  const s = fresh(5);
+  expect(() => randInt(s, 0)).toThrow(RangeError);
+  expect(() => randInt(s, -3)).toThrow(RangeError);
+  expect(() => randInt(s, 2.5)).toThrow(RangeError);
+  expect(() => randInt(s, Number.NaN)).toThrow(RangeError);
+});

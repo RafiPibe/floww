@@ -18,6 +18,7 @@ export function nextFloat(s: GameState): number {
 
 /** Returns an integer in 0..n-1 and advances s.rng. */
 export function randInt(s: GameState, n: number): number {
+  if (!Number.isInteger(n) || n < 1) throw new RangeError(`randInt: n must be an integer >= 1, got ${n}`);
   return Math.floor(nextFloat(s) * n);
 }
 

@@ -9,7 +9,8 @@
     "noEmit": true,
     "skipLibCheck": true,
     "isolatedModules": true,
-    "types": ["node"]
+    "lib": ["ES2022"],
+    "types": []
   },
-  "include": ["supabase/functions/_shared/rules/**/*.ts", "tests/**/*.ts", "vitest.config.ts"]
+  "include": ["supabase/functions/_shared/rules/**/*.ts"]
 }
