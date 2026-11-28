@@ -1,7 +1,7 @@
 // Effect engine: moves, the effect stack, prompts, and playing cards (spec 7.4, 7.6, 7.7, 8.3).
 import type { CardId, Effect, EngineError, GameState, Move, MoveResult, PlayerId, Prompt } from './types.ts';
 import { card } from './cards/index.ts';
-import { applyCreeperPassives, findCard, getPlayer, removeFromZone } from './zones.ts';
+import { applyCreeperPassives, getPlayer, removeFromZone } from './zones.ts';
 import { checkWin } from './win.ts';
 import { validateAnswer } from './prompts.ts';
 
@@ -67,8 +67,7 @@ export function applyMove(s: GameState, p: PlayerId, m: Move, now: number): Move
     if (n.turn.player !== p) return { ok: false, error: 'not-your-turn' };
     if (m.type === 'play') {
       if (!getPlayer(n, p).hand.includes(m.card)) return { ok: false, error: 'card-not-in-hand' };
-      // Plays happen only in the play phase; outside it the turn is not open to the player.
-      if (n.turn.phase !== 'play') return { ok: false, error: 'not-your-turn' };
+      if (n.turn.phase !== 'play') return { ok: false, error: 'wrong-phase' };
       n.stack.push({ t: 'play-card', player: p, card: m.card, counts: true });
     } else {
       const handler = MOVE_HANDLERS[m.type];
@@ -138,17 +137,18 @@ registerEffect('play-card', (s, e, now) => {
   if (def.type !== 'goal' && def.type !== 'rule' && def.type !== 'action') throw new Error(`cannot play ${id}`);
   const handler = PLAY_HANDLERS[def.type];
   if (!handler) throw new Error(`no play handler for ${def.type}`);
-  // The stack is LIFO: the Action is discarded after all the effects its handler pushes.
-  if (def.type === 'action') s.stack.push({ t: 'discard-card', card: id });
+  // An Action waits in `resolving` while it runs. The stack is LIFO: it is discarded after all the effects its handler pushes.
+  if (def.type === 'action') {
+    s.resolving.push(id);
+    s.stack.push({ t: 'discard-card', card: id });
+  }
   handler(s, p, id, now);
 });
 
-/** `{ t: 'discard-card', card }`: moves a card to the discard pile from its zone, or from limbo (a resolving Action). */
+/** `{ t: 'discard-card', card }`: moves a card to the discard pile from its zone (a finished Action: from `resolving`). */
 registerEffect('discard-card', (s, e) => {
   const id = e.card as CardId;
-  let inZone = true;
-  try { findCard(s, id); } catch { inZone = false; }
-  if (inZone) removeFromZone(s, id);
+  removeFromZone(s, id);
   s.discard.push(id);
 });
 

@@ -26,6 +26,7 @@ test('createGame initial state fields', () => {
   expect(s.winner).toBeNull();
   expect(s.ended).toBeNull();
   expect(s.staging).toEqual([]);
+  expect(s.resolving).toEqual([]);
   expect(s.settings).toEqual({ turnTimerMs: 60000 });
   expect(s.turn.phase).toBe('start');
   expect(s.turn.plays).toBe(0);

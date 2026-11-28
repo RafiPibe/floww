@@ -69,6 +69,7 @@ export interface GameState {
   rules: CardId[];             // New Rules in play (the basic rules card is not listed)
   goals: CardId[];             // 0, 1, or 2 goals
   staging: CardId[];           // cards drawn by an Action that wait for a choice (owned by turn.player)
+  resolving: CardId[];         // Actions being resolved (more than one when an Action plays another), last is newest
   turn: TurnState;
   stack: Effect[];             // last element runs next
   pending: Prompt[];
@@ -89,7 +90,8 @@ export type Move =
 export type EngineError =
   | 'game-over' | 'not-your-turn' | 'card-not-in-hand' | 'must-answer-prompt'
   | 'prompt-not-found' | 'invalid-choice' | 'plays-remaining' | 'no-plays-left'
-  | 'rule-not-in-play' | 'once-per-turn-used' | 'must-play-random' | 'player-removed';
+  | 'rule-not-in-play' | 'once-per-turn-used' | 'must-play-random' | 'player-removed'
+  | 'wrong-phase';
 
 export type MoveResult = { ok: true; state: GameState } | { ok: false; error: EngineError };
 

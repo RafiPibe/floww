@@ -26,6 +26,7 @@ export function createGame(
     rules: [],
     goals: [],
     staging: [],
+    resolving: [],
     turn: {
       player: players[0]!.id,
       phase: 'start',

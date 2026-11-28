@@ -5,7 +5,7 @@ import { shuffle } from './rng.ts';
 
 export const BASIC_RULES_ID: CardId = 'basic-rules';
 
-export type Zone = 'hand' | 'inPlay' | 'deck' | 'discard' | 'rules' | 'goals' | 'staging' | 'basic';
+export type Zone = 'hand' | 'inPlay' | 'deck' | 'discard' | 'rules' | 'goals' | 'staging' | 'resolving' | 'basic';
 
 export function getPlayer(s: GameState, p: PlayerId): PlayerState {
   const pl = s.players.find(x => x.id === p);
@@ -41,6 +41,7 @@ export function findCard(s: GameState, id: CardId): { zone: Zone; player?: Playe
   if (s.rules.includes(id)) return { zone: 'rules' };
   if (s.goals.includes(id)) return { zone: 'goals' };
   if (s.staging.includes(id)) return { zone: 'staging' };
+  if (s.resolving.includes(id)) return { zone: 'resolving' };
   throw new Error(`card not found: ${id}`);
 }
 
@@ -61,6 +62,7 @@ export function removeFromZone(s: GameState, id: CardId): void {
     case 'rules': removeFrom(s.rules, id); break;
     case 'goals': removeFrom(s.goals, id); break;
     case 'staging': removeFrom(s.staging, id); break;
+    case 'resolving': removeFrom(s.resolving, id); break;
   }
 }
 

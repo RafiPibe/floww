@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { GameState, Prompt, PromptKind } from '../../supabase/functions/_shared/rules/index.ts';
 import {
-  ALL_CARD_IDS, applyMove, createPrompt, drawCards, nextPlayer, randInt, randomAnswer,
+  ALL_CARD_IDS, applyMove, createPrompt, drawCards, findCard, nextPlayer, randInt, randomAnswer,
   registerAfterStep, registerEffect, registerPlayHandler, registerResume, runStack, validateAnswer,
 } from '../../supabase/functions/_shared/rules/index.ts';
 import { countAllCards, scenario } from './helpers.ts';
@@ -85,16 +85,35 @@ test('play-card with counts false does not count, and can play from the discard 
 });
 
 // TEST HANDLER: replaces the Task 9 action dispatcher in this file only.
-registerPlayHandler('action', (s) => { s.stack.push({ t: 'test-probe' }); });
-registerEffect('test-probe', s => { s.log.push({ seq: 0, text: `probe: in discard ${s.discard.includes('a-pillage')}` }); });
+registerPlayHandler('action', (s, p, id, now) => {
+  if (id === 'a-fair-trade') createPrompt(s, { player: p, kind: 'choose-player', options: ['b', 'c'], min: 1, max: 1, resume: { handler: 'test:record', data: {} } }, now);
+  else s.stack.push({ t: 'test-probe' });
+});
+registerEffect('test-probe', s => {
+  s.log.push({ seq: 0, text: `probe: in discard ${s.discard.includes('a-pillage')}, resolving ${s.resolving.includes('a-pillage')}` });
+});
 
 test('an action is discarded after its own effects resolve', () => {
   const s = scenario({ hands: { a: ['a-pillage'] }, discard: [] });
   const n = ok(applyMove(s, 'a', { type: 'play', card: 'a-pillage' }, 0));
-  expect(n.log.map(l => l.text)).toContain('probe: in discard false');
+  expect(n.log.map(l => l.text)).toContain('probe: in discard false, resolving true');
   expect(n.discard.at(-1)).toBe('a-pillage');
+  expect(n.resolving).toEqual([]);
   expect(n.turn.plays).toBe(1);
   expect(countAllCards(n)).toBe(101);
+});
+
+test('an action waiting on a prompt sits in the resolving zone', () => {
+  const s = scenario({ hands: { a: ['a-fair-trade'] } });
+  const n = ok(applyMove(s, 'a', { type: 'play', card: 'a-fair-trade' }, 0));
+  expect(n.pending).toHaveLength(1);
+  expect(n.resolving).toEqual(['a-fair-trade']);
+  expect(findCard(n, 'a-fair-trade')).toEqual({ zone: 'resolving' });
+  expect(countAllCards(n)).toBe(101);
+  const m = ok(applyMove(n, 'a', { type: 'answer', promptId: n.pending[0]!.id, choice: ['b'] }, 0));
+  expect(m.resolving).toEqual([]);
+  expect(m.discard.at(-1)).toBe('a-fair-trade');
+  expect(countAllCards(m)).toBe(101);
 });
 
 // --- engine loop -----------------------------------------------------------
@@ -166,7 +185,7 @@ test('errors', () => {
   expect(applyMove(pausedOther, 'b', { type: 'answer', promptId: 99, choice: ['a'] }, 0)).toEqual({ ok: false, error: 'prompt-not-found' });
 
   const notPlay = scenario({ hands: { a: ['k-sword'] }, phase: 'end' });
-  expect(applyMove(notPlay, 'a', { type: 'play', card: 'k-sword' }, 0)).toEqual({ ok: false, error: 'not-your-turn' });
+  expect(applyMove(notPlay, 'a', { type: 'play', card: 'k-sword' }, 0)).toEqual({ ok: false, error: 'wrong-phase' });
 });
 
 // Remove when Task 7 registers the end-turn move (and Task 8 use/play-random).
@@ -278,6 +297,7 @@ test('scenario deck and removed options', () => {
   expect(s.deck).toEqual(['k-sword', 'k-shield']);
   expect(s.discard[0]).toBe('k-gold');
   expect(countAllCards(s)).toBe(101);
+  expect(s.resolving).toEqual([]);
   expect(P(s, 'c').removed).toBe(true);
   expect(P(s, 'b').removed).toBe(false);
   expect(() => scenario({ deck: ['k-sword'], deckTop: ['k-shield'] })).toThrow();

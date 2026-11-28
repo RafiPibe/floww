@@ -73,6 +73,7 @@ export function scenario(spec: ScenarioSpec): GameState {
     rules,
     goals,
     staging: [],
+    resolving: [],
     turn: {
       player: turn,
       phase: spec.phase ?? 'play',
@@ -98,7 +99,7 @@ export function scenario(spec: ScenarioSpec): GameState {
 function allPlaced(s: GameState): CardId[] {
   return [
     ...s.players.flatMap(p => [...p.hand, ...p.inPlay]),
-    ...s.deck, ...s.discard, ...s.rules, ...s.goals, ...s.staging,
+    ...s.deck, ...s.discard, ...s.rules, ...s.goals, ...s.staging, ...s.resolving,
     BASIC_RULES_ID,
   ];
 }
