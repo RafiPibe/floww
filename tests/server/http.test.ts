@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { CODE_ALPHABET } from '../../supabase/functions/_shared/server/codes.ts';
 import {
-  CORS_HEADERS, SERVER_ERROR, authFailure, bearerToken, defaultSecret, randomLetters, replyFor, statusFor,
+  CORS_HEADERS, METHOD_NOT_ALLOWED, SERVER_ERROR, UNAUTHORIZED, authFailure, bearerToken, defaultSecret, randomLetters,
+  replyFor, responseInit, statusFor,
 } from '../../supabase/functions/_shared/server/httpCore.ts';
 
 describe('statusFor and replyFor', () => {
@@ -29,6 +30,25 @@ describe('statusFor and replyFor', () => {
     expect(CORS_HEADERS['Access-Control-Allow-Origin']).toBe('*');
     expect(CORS_HEADERS['Access-Control-Allow-Headers']).toBe('authorization, x-client-info, apikey, content-type');
     expect(CORS_HEADERS['Access-Control-Allow-Methods']).toContain('POST');
+  });
+
+  test('every response exposes the Date header so clients can read the server clock', () => {
+    expect(CORS_HEADERS['Access-Control-Expose-Headers']).toBe('Date');
+    const replies = [
+      replyFor({ ok: true, data: { version: 1 } }),
+      replyFor({ ok: false, error: 'bad-name' }),
+      replyFor({ ok: false, error: 'stale-version' }),
+      SERVER_ERROR,
+      UNAUTHORIZED,
+      METHOD_NOT_ALLOWED,
+    ];
+    for (const r of replies) {
+      const init = responseInit(r);
+      expect(init.status).toBe(r.status);
+      expect(init.headers['Access-Control-Expose-Headers']).toBe('Date');
+      expect(init.headers['Access-Control-Allow-Origin']).toBe('*');
+      expect(init.headers['Content-Type']).toBe('application/json');
+    }
   });
 });
 
