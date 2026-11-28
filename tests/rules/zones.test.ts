@@ -3,7 +3,7 @@ import {
   activePlayers, applyCreeperPassives, createGame, drawCards, findCard, isType, legalMoves,
   nextPlayer, placeCardFor, removeFromZone,
 } from '../../supabase/functions/_shared/rules/internal.ts';
-import { cardLocations, countAllCards, scenario, seed4 } from './helpers.ts';
+import { cardLocations, countAllCards, hiddenIdsRegex, scenario, seed4 } from './helpers.ts';
 
 const P = (s: ReturnType<typeof scenario>, id: string) => s.players.find(p => p.id === id)!;
 
@@ -200,4 +200,21 @@ test('activePlayers and nextPlayer skip removed players and wrap', () => {
   expect(nextPlayer(s, 'a')).toBe('c');
   expect(nextPlayer(s, 'd')).toBe('a');
   expect(nextPlayer(s, 'b')).toBe('c');
+});
+
+test('hiddenIdsRegex is not vacuous', () => {
+  const s = scenario({ hands: { a: ['k-sword'], b: ['k-gold'] }, deck: ['k-ale'] });
+  const re = hiddenIdsRegex(s, 'a');
+  // Matches a hidden id (b's hand) in a serialized view-like object.
+  expect(JSON.stringify({ hand: ['k-sword'], other: ['k-gold'] })).toMatch(re);
+  expect(JSON.stringify({ deck: ['k-ale'] })).toMatch(re);
+  // Does not match a visible id, or a longer id that contains a hidden one.
+  expect(JSON.stringify({ hand: ['k-sword'] })).not.toMatch(re);
+  // No real card id contains another, so use made-up longer strings around the hidden 'k-gold'.
+  for (const longer of ['k-gold-coin', 'xk-gold', 'k-goldx']) expect(JSON.stringify([longer]), longer).not.toMatch(re);
+  // Empty hidden set: the never-matching (?!).
+  const none = scenario({ hands: { a: ['k-sword'] }, deck: [] });
+  const empty = hiddenIdsRegex(none, 'a');
+  expect(empty.source).toBe('(?!)');
+  expect(JSON.stringify(none)).not.toMatch(empty);
 });

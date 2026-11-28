@@ -106,6 +106,24 @@ test('Royal Bounty: draw 3, play the 2 chosen in order, discard the third', () =
   done(m, 'a-royal-bounty');
 });
 
+test('Royal Bounty: a goal win in the middle of the sequence ends the game with nothing in limbo', () => {
+  const s = scenario({
+    goals: ['g-sword-and-shield'], hands: { a: ['a-royal-bounty'] }, inPlay: { a: ['k-sword'] },
+    deckTop: ['k-shield', 'k-gold', 'k-ale'],
+  });
+  const n = play(s, 'a-royal-bounty');
+  const m = answer(n, ['k-shield', 'k-gold']); // the first play wins; the second never happens
+  expect(m.ended).toBe('win');
+  expect(m.winner).toBe('a');
+  expect(m.staging).toEqual([]);
+  expect(m.resolving).toEqual([]);
+  expect(m.stack).toEqual([]);
+  expect(m.pending).toEqual([]);
+  expect(P(m, 'a').inPlay).toEqual(['k-sword', 'k-shield']);
+  expect(m.discard).toEqual(expect.arrayContaining(['a-royal-bounty', 'k-gold', 'k-ale']));
+  expect(countAllCards(m)).toBe(101);
+});
+
 test('Scouting Party: draw 2 and play both in the chosen order', () => {
   const s = scenario({ hands: { a: ['a-scouting-party'] }, deckTop: ['k-sword', 'k-shield'] });
   const n = play(s, 'a-scouting-party');
