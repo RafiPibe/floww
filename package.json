@@ -3,9 +3,11 @@
   "version": "1.0.0",
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tests"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
+    "smoke": "node tests/smoke/smoke.mjs"
   },
   "devDependencies": {
+    "@supabase/supabase-js": "^2.119.2",
     "@types/node": "^26.6.11",
     "fast-check": "^4.11.0",
     "typescript": "^7.0.2",
