@@ -173,3 +173,15 @@ test('card() throws on unknown id; isType works', () => {
 test('data is JSON-serializable', () => {
   expect(JSON.parse(JSON.stringify(CARDS))).toEqual(CARDS);
 });
+
+test('card text matches the implemented rules', () => {
+  for (const id of ALL_CARD_IDS.filter(i => isType(i, 'goal'))) expect(card(id).text, id).toContain('in front of you');
+  expect(card('r-fortunes-wheel').text).toContain('numeral');
+  expect(card('r-fortunes-wheel').text).not.toContain('every number');
+  expect(card('r-double-quest').text).toContain('while two are in play');
+  expect(card('r-fortune-teller').text).toContain('does not count as one of your plays');
+  expect(card('r-fortune-teller').text).not.toContain('free play');
+  expect(card('c-plague').text).toContain('of your choice');
+  expect(card('c-dragon').text.toLowerCase()).not.toContain('sword');
+  expect(card('c-dragon').text).toContain('Slay the Dragon');
+});

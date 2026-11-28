@@ -34,10 +34,10 @@ export const RULES: CardDef[] = [
   r('tavern-night', 'Tavern Night', 'While anyone has Ale or Lute in front of them, each player draws +1 card and plays +1 card on their turn.', [1, 1]),
   r('empty-pockets', 'Empty Pockets', 'Nothing in your pockets as your turn starts? Draw 3 cards before the normal draw.', [3]),
   // Ungrouped, no numbers
-  r('fortunes-wheel', "Fortune's Wheel", 'The wheel turns upward: every number on other New Rules and on Actions counts as one higher.'),
-  r('double-quest', 'Double Quest', 'Two Goals may be in play; meet either to win. A new Goal replaces the old one of your choice. If this leaves play, whoever removes it picks the Goal that stays.'),
+  r('fortunes-wheel', "Fortune's Wheel", 'The wheel turns upward: each numeral printed on other New Rules and on Actions counts as one higher. Words do not change.'),
+  r('double-quest', 'Double Quest', 'Two Goals may be in play; meet either to win. If you play a Goal while two are in play, you choose which old Goal to discard. If this leaves play, whoever removes it picks the Goal that stays.'),
   r('blindfolded-joust', 'Blindfolded Joust', 'Your first play each turn is a card picked at random from your hand. Aim bravely.'),
   r('barter', 'Barter', 'You may stop playing early: draw one card for each play you have left, then end your turn.'),
   r('wandering-bard', 'Wandering Bard', 'Once per turn, sing away Goals from your hand: discard as many as you like and draw a card for each.'),
-  r('fortune-teller', 'Fortune Teller', 'Once per turn, flip the top card of the deck and play it straight away. It is a free play.'),
+  r('fortune-teller', 'Fortune Teller', 'Once per turn, flip the top card of the deck and play it straight away. It does not count as one of your plays.'),
 ];
