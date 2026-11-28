@@ -69,11 +69,33 @@ export function logDraw(s: GameState, p: PlayerId, text: string, got: CardId[]):
   addLog(s, `${text}.`, { player: p, text: `${text}: ${got.map(id => card(id).name).join(', ')}.` });
 }
 
+const USE_RULE_NAMES: ReadonlyArray<string> = ['barter', 'wandering-bard', 'fortune-teller'];
+
+/**
+ * True when `x` has the shape of a Move (spec 8.3 `play-move`): a plain object with a known `type` and the
+ * fields of that type, each of the right JSON type. Moves come from clients: check with this before trusting one.
+ */
+export function isMove(x: unknown): x is Move {
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) return false;
+  const m = x as Record<string, unknown>;
+  switch (m.type) {
+    case 'play': return typeof m.card === 'string';
+    case 'play-random': return true;
+    case 'end-turn': return true;
+    case 'use': return typeof m.rule === 'string' && USE_RULE_NAMES.includes(m.rule);
+    case 'answer':
+      return Number.isInteger(m.promptId) && Array.isArray(m.choice) && m.choice.every(c => typeof c === 'string');
+    default: return false;
+  }
+}
+
 /**
  * Validates move m for p and applies it to a fresh copy of `s`, without running the stack or changing the version.
  * The answer path runs the prompt's resume handler and one settle step; other moves run their handler.
  */
 function prepareMove(s: GameState, p: PlayerId, m: Move, now: number): { ok: true; n: GameState } | { ok: false; error: EngineError } {
+  // Client input: a malformed move or an unknown player id is a bad choice, never an exception.
+  if (!isMove(m) || typeof p !== 'string' || !s.players.some(x => x.id === p)) return { ok: false, error: 'invalid-choice' };
   if (s.ended) return { ok: false, error: 'game-over' };
   if (getPlayer(s, p).removed) return { ok: false, error: 'player-removed' };
   if (s.pending.length > 0 && m.type !== 'answer') return { ok: false, error: 'must-answer-prompt' };
@@ -106,7 +128,10 @@ function prepareMove(s: GameState, p: PlayerId, m: Move, now: number): { ok: tru
   return { ok: true, n };
 }
 
-/** Applies one move to a copy of `s`. On success the copy has `version + 1` and the stack has run. */
+/**
+ * Applies one move to a copy of `s`. On success the copy has `version + 1` and the stack has run.
+ * A value that is not a Move (see isMove) or an unknown player id gives 'invalid-choice'; it never throws for those.
+ */
 export function applyMove(s: GameState, p: PlayerId, m: Move, now: number): MoveResult {
   const r = prepareMove(s, p, m, now);
   if (!r.ok) return r;

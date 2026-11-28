@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { GameState, Move, Prompt, PromptKind } from '../../supabase/functions/_shared/rules/index.ts';
 import {
-  ALL_CARD_IDS, applyMove, createPrompt, drawCards, findCard, randInt, randomAnswer,
+  ALL_CARD_IDS, applyMove, checkMove, createPrompt, isMove, drawCards, findCard, randInt, randomAnswer,
   registerAfterStep, registerEffect, registerPlayHandler, registerResume, runStack, validateAnswer,
 } from '../../supabase/functions/_shared/rules/index.ts';
 import { countAllCards, scenario } from './helpers.ts';
@@ -309,4 +309,35 @@ test('scenario deck and removed options', () => {
   expect(P(s, 'c').removed).toBe(true);
   expect(P(s, 'b').removed).toBe(false);
   expect(() => scenario({ deck: ['k-sword'], deckTop: ['k-shield'] })).toThrow();
+});
+
+// --- client input: isMove and unknown players --------------------------------
+
+test('isMove accepts every Move shape and rejects anything else', () => {
+  const good: unknown[] = [
+    { type: 'play', card: 'k-sword' }, { type: 'play-random' }, { type: 'answer', promptId: 1, choice: [] },
+    { type: 'answer', promptId: 3, choice: ['a', 'k-sword'] }, { type: 'use', rule: 'barter' },
+    { type: 'use', rule: 'wandering-bard' }, { type: 'use', rule: 'fortune-teller' }, { type: 'end-turn' },
+  ];
+  for (const m of good) expect(isMove(m), JSON.stringify(m)).toBe(true);
+  const bad: unknown[] = [
+    null, undefined, 0, 'play', [], [{ type: 'end-turn' }], {}, { type: 'nope' }, { type: 'constructor' },
+    { type: 'play' }, { type: 'play', card: 1 }, { type: 'play', card: ['k-sword'] },
+    { type: 'answer', promptId: '1', choice: [] }, { type: 'answer', promptId: 1.5, choice: [] },
+    { type: 'answer', promptId: 1 }, { type: 'answer', promptId: 1, choice: 'a' }, { type: 'answer', promptId: 1, choice: [1] },
+    { type: 'use', rule: 'nope' }, { type: 'use', rule: ['barter'] }, { type: 'use' }, { type: 'use', rule: 'toString' },
+  ];
+  for (const m of bad) expect(isMove(m), JSON.stringify(m) ?? String(m)).toBe(false);
+});
+
+test('applyMove and checkMove return invalid-choice for a non-Move or an unknown player instead of throwing', () => {
+  const s = scenario({ hands: { a: ['k-sword'] } });
+  for (const m of [null, undefined, 42, 'end-turn', {}, { type: 'play', card: 7 }]) {
+    expect(applyMove(s, 'a', m as unknown as Move, 0)).toEqual({ ok: false, error: 'invalid-choice' });
+    expect(checkMove(s, 'a', m as unknown as Move, 0)).toBe('invalid-choice');
+  }
+  for (const p of ['zed', '', null, 5]) {
+    expect(applyMove(s, p as unknown as string, { type: 'end-turn' }, 0)).toEqual({ ok: false, error: 'invalid-choice' });
+    expect(checkMove(s, p as unknown as string, { type: 'play', card: 'k-sword' }, 0)).toBe('invalid-choice');
+  }
 });
