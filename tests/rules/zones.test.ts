@@ -53,6 +53,14 @@ test('createGame rejects fewer than 2 or more than 6 players', () => {
   expect(() => createGame(mk(6), { seed: seed4(1), turnTimerMs: null, now: 0 })).not.toThrow();
 });
 
+test('createGame accepts only the turn timer values off, 60000, 120000', () => {
+  const pl = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
+  for (const t of [null, 60000, 120000]) expect(() => createGame(pl, { seed: seed4(1), turnTimerMs: t, now: 0 })).not.toThrow();
+  for (const t of [0, 1000, 59999, 90000, -60000, Number.NaN, '60000' as unknown as number, undefined as unknown as null]) {
+    expect(() => createGame(pl, { seed: seed4(1), turnTimerMs: t, now: 0 }), String(t)).toThrow(RangeError);
+  }
+});
+
 test('createGame first player is chosen by seed', () => {
   const firsts = new Set<string>();
   for (let seed = 1; seed <= 20; seed++) {

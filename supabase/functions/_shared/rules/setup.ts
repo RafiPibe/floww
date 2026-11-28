@@ -7,6 +7,8 @@ import { BASIC_RULES_ID, drawCards } from './zones.ts';
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
 export const OPENING_HAND = 3;
+/** Turn timer settings allowed by the room (spec 8.6): off, 60 s, 120 s. */
+export const TURN_TIMER_OPTIONS: ReadonlyArray<number | null> = [null, 60000, 120000];
 
 /**
  * Makes a new game. `opts.seed` is 4 uint32 words; the backend must take them from
@@ -20,6 +22,9 @@ export function createGame(
     throw new Error(`createGame: need ${MIN_PLAYERS} to ${MAX_PLAYERS} players, got ${players.length}`);
   }
   if (new Set(players.map(p => p.id)).size !== players.length) throw new Error('createGame: duplicate player id');
+  if (!TURN_TIMER_OPTIONS.includes(opts.turnTimerMs)) {
+    throw new RangeError(`createGame: turnTimerMs must be null, 60000 or 120000, got ${String(opts.turnTimerMs)}`);
+  }
 
   const s: GameState = {
     version: 0,
