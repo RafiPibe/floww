@@ -68,7 +68,8 @@ Server errors: `bad-request`, `not-found`, `not-a-member`, `not-host`, `room-ful
 
 - `too-many-rooms`: `create-room`, or `join-room` for a room the user is not in yet, when the user is
   already in 3 rooms that are not finished. Leave one first.
-- `wrong-status` from `join-room` also covers a game that started while the join was in flight. Also `unauthorized` and `method-not-allowed` from the HTTP layer.
+- `wrong-status` from `join-room` also covers a game that started while the join was in flight.
+- The HTTP layer adds `unauthorized` (401) and `method-not-allowed` (405).
 
 Engine errors (from `play-move`): `game-over`, `not-your-turn`, `card-not-in-hand`, `must-answer-prompt`,
 `prompt-not-found`, `invalid-choice`, `plays-remaining`, `no-plays-left`, `rule-not-in-play`,
@@ -130,8 +131,9 @@ Four tables are in the `supabase_realtime` publication: `rooms`, `room_players`,
 - Lobby: subscribe to `rooms` filtered by `id=eq.<roomId>` and `room_players` filtered by
   `room_id=eq.<roomId>`. INSERT and UPDATE events carry the whole row. DELETE events (a player leaving the
   lobby) carry only the primary key, `room_id` and `user_id`, because the tables keep the default replica
-  identity. Postgres cannot check RLS for a deleted row, so a DELETE event can reach any subscriber whose
-  filter matches; it reveals only those two ids.
+  identity. Realtime does not apply RLS or column filters to DELETE events unless the replica identity is
+  `full`, so a client may receive DELETE events for other rooms. They reveal only those two ids (room ids
+  are not join codes). Clients must drop DELETE events whose `room_id` is not their own room.
 - Game: subscribe to `player_views` and `game_log` filtered by game id. `player_views.version` rises with
   every commit, so a client can drop out of order events.
 - On reconnect, re-select every table you listen to.

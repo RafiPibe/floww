@@ -539,7 +539,7 @@ begin
   select host_id into h from public.rooms where id = '11111111-0000-0000-0000-000000000005';
   if h <> 'eeeeeeee-0000-0000-0000-000000000001' then raise exception 'check 16: wrap passed host to %', h; end if;
 
-  -- R1 is playing: wrong-status, and A keeps the row.
+  -- R1 is not lobby (finished by check 7): wrong-status, and A keeps the row.
   r := public.leave_lobby('11111111-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', now());
   if r <> 'wrong-status' then raise exception 'check 16: leave from a playing room returned %', r; end if;
   select count(*) into n from public.room_players
@@ -614,7 +614,7 @@ declare n int;
 begin
   -- A: R1 (playing) and R2 (playing since check 11). D has left both. C is in none.
   n := public.count_live_rooms('aaaaaaaa-0000-0000-0000-000000000001');
-  if n <> 2 then raise exception 'check 19: A has % live rooms, expected 2', n; end if;
+  if n <> 1 then raise exception 'check 19: A has % live rooms, expected 1 (R1 is finished by check 7)', n; end if;
   n := public.count_live_rooms('aaaaaaaa-0000-0000-0000-000000000004');
   if n <> 0 then raise exception 'check 19: D has % live rooms, expected 0', n; end if;
   n := public.count_live_rooms('aaaaaaaa-0000-0000-0000-000000000003');
