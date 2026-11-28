@@ -63,10 +63,12 @@ Players are 2 to 6 friends. Each player uses their own device and joins a room w
 ## 5. Theme and look
 
 - Theme: funny medieval. Knights, feasts, geese, dragons.
-- Look: illuminated manuscript. Parchment cards, ink lines, red and gold accents. Playful, not grim.
+- Look: "Candlelit Tavern" (chosen by the owner on 2026-11-29 from three mockups). A dark wooden room, a round green felt table in warm candle light, and parchment cards with gold edges, ink drawings, and red and gold accents. Playful, not grim. Simple and easy to read. Mockups: https://claude.ai/artifact/YWMy722XiBJstuPygXqakv (style B boards).
 - Palette (starting values, the builder can tune them):
   - Parchment `#F3E6C8`, ink `#2B1D14`, vermilion `#B8321F`, gold `#C9A227`.
-  - Card type colors: Keeper green `#3F6B3A`, Creeper deep purple `#3B2347`, Goal vermilion `#B8321F`, New Rule blue `#2F4F7F`, Action gold `#B08A1E`, Basic Rules ink `#2B1D14`.
+  - Card type colors: Keeper green `#3F6B3A`, Creeper deep purple `#3B2347`, Goal vermilion `#B8321F`, New Rule amber `#A86B10`, Action blue `#2F4F7F`, Basic Rules ink `#2B1D14`. (The owner swapped the New Rule and Action colors on 2026-11-29.)
+  - Table: wood `#2A1A10`, felt `#3F6B3A` to `#22401F`, rim `#5A3A22` with a gold line.
+- Color-coded words: on cards, in prompts, and in the game log, the name of a card type or of a card is written in that type's color (for example "Keeper limit 2" shows "Keeper" in green, and "Sword + Chariot" shows both names in green). Color is never the only signal: the word is always there.
 - Fonts (Google Fonts, OFL licence): "IM Fell English" for titles, "EB Garamond" for card text and UI. Blackletter fonts only as decoration, never for text that players must read.
 - A card type must never be shown by color alone. Each card also shows its type name and a type icon.
 
@@ -362,18 +364,22 @@ Timeouts (only when the turn timer is on):
 
 ```
 +--------------------------------------------------------------+
-|  Ana (4 cards)       Ben (2 cards)       Cara (5 cards)       |
-|  [Keepers][Creepers] [Keepers]           [Keepers]            |
-|                                                              |
-|   [Basic Rules] [New Rules ...]      [Goal]   [Deck] [Discard]|
-|                                                              |
-|  Turn: Ana   Draw 2 / Play 1   Played 0 / 1   Timer 0:42      |
-|                                                              |
-|  You: [Keepers in front of you]                [Game log]     |
-|  Your hand: [card][card][card][card]                          |
+| Floww  Room KNGHT                          Timer 0:42  [mute] |
+|        (B) Ben  3 cards  [Torch][Sword]   (C) Cara 5 cards ... |
+|  .----------------------- felt table -----------------------. |
+| (  [Charter]   [ New Rules ......... ]   [ Goal ]  Deck Disc )|
+|  '----------------------------------------------------------' |
+|        Your turn   Draw 2   Play 1   Played 0 of 1  [End turn] |
+|  In front of you        Your hand (fanned)          Game log   |
+|  [Ale][Plague]     [card][card][card][card][card]   ........   |
 +--------------------------------------------------------------+
 ```
 
+- Table areas, each with its own label and frame:
+  - **Game start:** the Basic Rules card sits alone in the middle of the table. The Goal area shows "No Goal yet".
+  - **When the first New Rule is played:** the Basic Rules card moves to a **Charter** area on the left. **New Rules** get their own area in the middle. The **Goal** has its own area to the right of the New Rules (two Goals with Double Quest). The deck and the discard pile are on the right.
+- **Actions:** when anyone plays an Action, every player sees it large in the centre over a darkened table ("Ben plays an Action"), while it resolves. Its prompts appear for the player who must choose; others see "Waiting for Ben to choose...". When it is done, the card flies to the discard pile.
+- Opponents: a round badge with their initial, name, number of cards in hand, and small chips (icon and name) for their Keepers and Creepers.
 - Click or tap a card to see it large.
 - Cards you cannot play now are greyed out, with the reason on hover.
 - Prompts appear as a modal over the table. Other players see "Waiting for Ana to choose..."
@@ -399,8 +405,18 @@ Timeouts (only when the turn timer is on):
 ```
 
 - Card ratio: 5:7.
-- The frame is drawn in CSS and SVG: parchment fill, ink border, gold corner details.
-- Each Keeper and Creeper has its own simple ink-style SVG icon. Goals show the icons of the cards they need. New Rules and Actions show a type icon and the number in large type.
+- The frame is drawn in CSS and SVG: parchment fill, rounded corners, a gold border, and a type banner in the type color.
+- Every card has an illustration in the art box (simple ink-style SVG in the type color until hand-drawn art replaces it):
+  - Keepers and Creepers: their own object (bread, lute, sword, goose, and so on).
+  - Goals: the icons of the cards they need, joined by "+" (Charge! shows a sword + a chariot).
+  - New Rules: a picture of what the rule does, with a number badge. Draw rules show a card leaving the deck, Play rules show a card being played, limit rules show the limited cards, each with the rule's number ("2", or "+1" for a bonus such as Royal Favor). The badge shows the rule's total, not an increase, unless the rule is a bonus.
+  - Actions: a picture of what the action does (Fair Trade shows two arrows swapping).
+- Card text on the face is short and plain:
+  - Keepers and Creepers keep their short funny line.
+  - Goals show only what they need: "Sword + Chariot".
+  - New Rules and Actions show a short effect ("Draw 2", "Keeper limit 2", "Swap a Keeper with a player"), with color-coded words.
+  - The full rules text from the card data shows when a player opens the card large.
+- The short face text, icons and badges live in the web app's card face data (`src/cards/faces.ts`), keyed by card id, so the rules engine's card text does not change.
 
 ### 9.4 Art slot for hand-drawn art later
 
