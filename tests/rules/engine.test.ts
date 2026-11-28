@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { GameState, Prompt, PromptKind } from '../../supabase/functions/_shared/rules/index.ts';
+import type { GameState, Move, Prompt, PromptKind } from '../../supabase/functions/_shared/rules/index.ts';
 import {
   ALL_CARD_IDS, applyMove, createPrompt, drawCards, findCard, nextPlayer, randInt, randomAnswer,
   registerAfterStep, registerEffect, registerPlayHandler, registerResume, runStack, validateAnswer,
@@ -86,7 +86,8 @@ test('play-card with counts false does not count, and can play from the discard 
 
 // TEST HANDLER: replaces the Task 9 action dispatcher in this file only.
 registerPlayHandler('action', (s, p, id, now) => {
-  if (id === 'a-fair-trade') createPrompt(s, { player: p, kind: 'choose-player', options: ['b', 'c'], min: 1, max: 1, resume: { handler: 'test:record', data: {} } }, now);
+  if (id === 'a-scouting-party') { drawCards(s, p, 2, 'staging'); s.stack.push({ t: 'test-loop' }); }
+  else if (id === 'a-fair-trade') createPrompt(s, { player: p, kind: 'choose-player', options: ['b', 'c'], min: 1, max: 1, resume: { handler: 'test:record', data: {} } }, now);
   else s.stack.push({ t: 'test-probe' });
 });
 registerEffect('test-probe', s => {
@@ -160,6 +161,17 @@ test('step cap ends the turn at 200 steps', () => {
   expect(P(n, 'a').inPlay).toContain('k-sword');
 });
 
+test('step cap mid-action sends resolving and staging cards to the discard pile', () => {
+  const s = scenario({ hands: { a: ['a-scouting-party'] } });
+  const n = ok(applyMove(s, 'a', { type: 'play', card: 'a-scouting-party' }, 0));
+  expect(n.log.map(l => l.text)).toContain('Turn stopped: too many effects.');
+  expect(n.turn.player).toBe('b');
+  expect(n.resolving).toEqual([]);
+  expect(n.staging).toEqual([]);
+  expect(n.discard).toContain('a-scouting-party');
+  expect(countAllCards(n)).toBe(101);
+});
+
 // --- errors ----------------------------------------------------------------
 
 test('errors', () => {
@@ -194,6 +206,13 @@ test('a move type with no registered handler is rejected', () => {
   expect(applyMove(s, 'a', { type: 'end-turn' }, 0)).toEqual({ ok: false, error: 'invalid-choice' });
   expect(applyMove(s, 'a', { type: 'use', rule: 'barter' }, 0)).toEqual({ ok: false, error: 'invalid-choice' });
   expect(applyMove(s, 'a', { type: 'play-random' }, 0)).toEqual({ ok: false, error: 'invalid-choice' });
+});
+
+test('move types named like Object.prototype members are rejected', () => {
+  const s = scenario({});
+  for (const type of ['constructor', 'hasOwnProperty', 'valueOf', 'toString', '__proto__']) {
+    expect(applyMove(s, 'a', { type } as unknown as Move, 0)).toEqual({ ok: false, error: 'invalid-choice' });
+  }
 });
 
 // --- prompts ---------------------------------------------------------------
