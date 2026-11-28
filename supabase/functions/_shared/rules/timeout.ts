@@ -1,10 +1,7 @@
 // Turn timer pause and timeouts (spec 8.3 "Timeouts", 8.6).
-import type { GameState, Move, PlayerId, Prompt } from './types.ts';
-import { getPlayer } from './zones.ts';
-import { randInt } from './rng.ts';
+import type { GameState, Prompt } from './types.ts';
 import { randomAnswer } from './prompts.ts';
-import { applyMove, checkMove, registerAfterStep, runStack } from './engine.ts';
-import { mustPlayRandom } from './optional.ts';
+import { applyMove, registerAfterStep, runStack } from './engine.ts';
 // turn.ts registers the after-step hooks that create off-turn limit prompts. Importing it here makes sure
 // they run before the timer hook below, so the timer sees prompts created in the same step.
 import './turn.ts';
@@ -58,26 +55,14 @@ function answerFirst(s: GameState, from: Prompt[], now: number): GameState {
   return must(applyMove(s, pr.player, { type: 'answer', promptId: pr.id, choice }, now), `answer to prompt ${pr.id}`);
 }
 
-/** The current player's next move when their time is up: a random legal card play, else end the turn. */
-function forcedMove(s: GameState, p: PlayerId): Move | null {
-  if (s.turn.phase === 'play') {
-    if (mustPlayRandom(s) && checkMove(s, p, { type: 'play-random' }, 0) === null) return { type: 'play-random' };
-    const plays: Move[] = getPlayer(s, p).hand
-      .map(card => ({ type: 'play', card }) as Move)
-      .filter(m => checkMove(s, p, m, 0) === null);
-    if (plays.length > 0) return plays[randInt(s, plays.length)]!;
-    if (checkMove(s, p, { type: 'end-turn' }, 0) === null) return { type: 'end-turn' };
-  }
-  return null;
-}
-
 /**
  * Resolves passed deadlines (spec 8.3). Returns null when no deadline has passed (or the game is over).
  * 1. Each open prompt past its own deadline (and only those: the turn player's own prompts have no deadline
  *    and stay open) is answered with `randomAnswer`, lowest id first, and the game continues.
- * 2. If the turn deadline has passed: every open prompt is answered at random, the stack runs with random
- *    answers, random legal cards are played until the plays are done or the hand is empty, and the turn ends
- *    (limit discards answered at random). Stops when the next turn has started or the game is over.
+ * 2. If the turn deadline has passed: every open prompt is answered at random, the stack (an Action in
+ *    progress) runs with random answers, and the turn ends even with plays left: no card is played for the
+ *    absent player (spec 8.3). End-of-turn limit discards are answered at random. Stops when the next turn
+ *    has started or the game is over.
  * Deterministic: all choices use the seeded RNG. The result has `version + 1`; the input is not changed.
  */
 export function resolveTimeout(s: GameState, now: number): GameState | null {
@@ -93,14 +78,8 @@ export function resolveTimeout(s: GameState, now: number): GameState | null {
         n = answerFirst(n, n.pending, now);
         continue;
       }
-      const p = n.turn.player;
-      const m = forcedMove(n, p);
-      if (m) {
-        n = must(applyMove(n, p, m, now), `forced ${m.type}`);
-        continue;
-      }
-      // No legal move (should not happen outside the play phase): end the turn directly.
-      n.stack.push({ t: 'end-turn' });
+      // Nothing open and the stack has run: end the turn directly, bypassing the plays-remaining check.
+      if (n.stack.length === 0) n.stack.push({ t: 'end-turn' });
       runStack(n, now);
     }
   }

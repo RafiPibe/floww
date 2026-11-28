@@ -82,9 +82,9 @@ test('turn deadline: game ends the turn and next player starts', () => {
   s.turn.deadline = 60000;
   const t = resolveTimeout(s, 60000)!;
   expect(t).not.toBeNull();
-  // One random card played (play number 1), then the turn passed.
-  expect(P(t, 'a').inPlay).toHaveLength(1);
-  expect(P(t, 'a').hand).toHaveLength(1);
+  // Spec 8.3: no cards are played for the absent player; the turn ends with plays remaining.
+  expect(P(t, 'a').inPlay).toEqual([]);
+  expect(P(t, 'a').hand).toEqual(['k-sword', 'k-shield']);
   expect(t.turn.player).toBe('b');
   expect(t.turn.phase).toBe('play');
   expect(t.turn.deadline).toBe(120000);
@@ -118,12 +118,25 @@ test('turn deadline mid-Action: random answers finish the Action, random limit d
   expect(countAllCards(t)).toBe(101);
 });
 
-test('turn deadline with Blindfolded Joust plays a random card and passes', () => {
+test('turn deadline with Blindfolded Joust plays nothing and passes', () => {
   const s = scenario({ timer: 60000, rules: ['r-blindfolded-joust'], hands: { a: ['k-sword', 'k-shield'] } });
   s.turn.deadline = 1000;
   const t = resolveTimeout(s, 1000)!;
-  expect(P(t, 'a').inPlay).toHaveLength(1);
+  expect(P(t, 'a').inPlay).toEqual([]);
+  expect(P(t, 'a').hand).toEqual(['k-sword', 'k-shield']);
   expect(t.turn.player).toBe('b');
+});
+
+test('turn deadline under Deeds Unbound ends the turn with cards left, then applies the hand limit at random', () => {
+  const s = scenario({
+    timer: 60000, rules: ['r-deeds-unbound', 'r-paupers-purse'], hands: { a: ['k-sword', 'k-shield', 'k-gold'] },
+  });
+  s.turn.deadline = 1000;
+  const t = resolveTimeout(s, 1000)!;
+  expect(P(t, 'a').inPlay).toEqual([]);
+  expect(P(t, 'a').hand).toHaveLength(1);
+  expect(t.turn.player).toBe('b');
+  expect(countAllCards(t)).toBe(101);
 });
 
 test('turn deadline: a prompt the next player gets at the start of their turn stays open for them', () => {
