@@ -10,6 +10,9 @@ export interface ScenarioSpec {
   rules?: CardId[];
   goals?: CardId[];
   deckTop?: CardId[];
+  /** Exact deck, top first. Cards not placed anywhere else go to the discard pile. Not with deckTop. */
+  deck?: CardId[];
+  removed?: PlayerId[];
   discard?: CardId[];
   phase?: TurnState['phase'];
   plays?: number;
@@ -17,7 +20,10 @@ export interface ScenarioSpec {
   seed?: number;
 }
 
-/** Places the listed cards; every other card goes to the deck below deckTop, in id order. */
+/**
+ * Places the listed cards; every other card goes to the deck below deckTop, in id order.
+ * With `deck`, the deck is exactly that list and every other card goes to the discard pile (after `discard`).
+ */
 export function scenario(spec: ScenarioSpec): GameState {
   const ids = spec.players ?? ['a', 'b', 'c'];
   const turn = spec.turn ?? ids[0]!;
@@ -35,6 +41,11 @@ export function scenario(spec: ScenarioSpec): GameState {
     return out;
   };
 
+  if (spec.deck && spec.deckTop) throw new Error('scenario: use deck or deckTop, not both');
+  for (const p of spec.removed ?? []) {
+    if (!ids.includes(p)) throw new Error(`scenario: unknown removed player ${p}`);
+  }
+
   for (const p of Object.keys({ ...spec.hands, ...spec.inPlay })) {
     if (!ids.includes(p)) throw new Error(`scenario: unknown player ${p}`);
   }
@@ -43,19 +54,21 @@ export function scenario(spec: ScenarioSpec): GameState {
     const hand = take(spec.hands?.[id], `hand of ${id}`);
     const creeper = hand.find(c => isType(c, 'creeper'));
     if (creeper) throw new Error(`scenario: creeper ${creeper} cannot be in a hand`);
-    return { id, name: id.toUpperCase(), hand, inPlay: take(spec.inPlay?.[id], `inPlay of ${id}`), removed: false };
+    return { id, name: id.toUpperCase(), hand, inPlay: take(spec.inPlay?.[id], `inPlay of ${id}`), removed: (spec.removed ?? []).includes(id) };
   });
   const rules = take(spec.rules, 'rules');
   const goals = take(spec.goals, 'goals');
-  const deckTop = take(spec.deckTop, 'deckTop');
+  const deckTop = take(spec.deck ?? spec.deckTop, spec.deck ? 'deck' : 'deckTop');
   const discard = take(spec.discard, 'discard');
   const rest = ALL_CARD_IDS.filter(id => id !== BASIC_RULES_ID && !used.has(id));
+  const deck = spec.deck ? deckTop : [...deckTop, ...rest];
+  if (spec.deck) discard.push(...rest);
 
   return {
     version: 0,
     rng: seedRng(spec.seed ?? 1),
     players,
-    deck: [...deckTop, ...rest],
+    deck,
     discard,
     rules,
     goals,
