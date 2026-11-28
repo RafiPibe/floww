@@ -1,0 +1,152 @@
+import { afterEach, describe, expect, test, vi, beforeEach } from 'vitest';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { ALL_CARD_IDS, CARDS } from '../../supabase/functions/_shared/rules/cards/index.ts';
+
+const artState = vi.hoisted(() => ({ urls: {} as Record<string, string> }));
+vi.mock('../../src/cards/art.ts', () => ({
+  artFor: (id: string) => artState.urls[id] ?? null,
+}));
+
+import { FACES } from '../../src/cards/faces.ts';
+import { ICONS } from '../../src/cards/icons.ts';
+import { Card, CardBack } from '../../src/cards/Card.tsx';
+import { typeColor, typeTextColor } from '../../src/theme.ts';
+
+beforeEach(() => {
+  artState.urls = {};
+});
+afterEach(cleanup);
+
+describe('card faces', () => {
+  test('every one of the 101 card ids has a face, and every icon key exists', () => {
+    expect(ALL_CARD_IDS).toHaveLength(101);
+    expect(Object.keys(FACES).sort()).toEqual([...ALL_CARD_IDS].sort());
+    for (const id of ALL_CARD_IDS) {
+      const face = FACES[id]!;
+      expect(face.icons.length, id).toBeGreaterThan(0);
+      for (const key of face.icons) expect(ICONS[key], `${id}: ${key}`).toMatch(/^M/);
+      expect(face.text.map(p => p.t).join('').trim().length, id).toBeGreaterThan(0);
+    }
+  });
+
+  test('keepers and creepers show one own icon and a plain line from the card data', () => {
+    for (const id of ALL_CARD_IDS) {
+      const def = CARDS[id]!;
+      if (def.type !== 'keeper' && def.type !== 'creeper') continue;
+      const face = FACES[id]!;
+      expect(face.icons, id).toEqual([id.slice(2)]);
+      expect(face.text, id).toHaveLength(1);
+      expect(face.text[0]!.type, id).toBeUndefined();
+      expect(def.text.startsWith(face.text[0]!.t), id).toBe(true);
+    }
+  });
+
+  test('goal faces list exactly the cards the goal needs, in its order', () => {
+    for (const id of ALL_CARD_IDS) {
+      const def = CARDS[id]!;
+      if (def.type !== 'goal' || def.goal?.kind !== 'pair') continue;
+      const [a, b] = def.goal.cards;
+      const face = FACES[id]!;
+      expect(face.icons, id).toEqual([a.slice(2), b.slice(2)]);
+      expect(face.text, id).toEqual([
+        { t: CARDS[a]!.name, type: CARDS[a]!.type },
+        { t: ' + ' },
+        { t: CARDS[b]!.name, type: CARDS[b]!.type },
+      ]);
+    }
+    expect(FACES['g-slay-the-dragon']!.text[2]).toEqual({ t: 'Dragon', type: 'creeper' });
+    const hoard = FACES['g-dragons-hoard']!;
+    expect(hoard.text.some(p => p.type === 'keeper' && /Keepers/.test(p.t))).toBe(true);
+  });
+
+  test('new rule badges are totals; Royal Favor and Tavern Night show +1', () => {
+    expect(FACES['r-muster-two']!.badge).toBe('2');
+    expect(FACES['r-muster-five']!.badge).toBe('5');
+    expect(FACES['r-three-deeds']!.badge).toBe('3');
+    expect(FACES['r-lean-winter']!.badge).toBe('0');
+    expect(FACES['r-grand-estate']!.badge).toBe('4');
+    expect(FACES['r-royal-favor']!.badge).toBe('+1');
+    expect(FACES['r-tavern-night']!.badge).toBe('+1');
+    expect(FACES['r-small-keep']!.text).toEqual([{ t: 'Keeper', type: 'keeper' }, { t: ' limit 2' }]);
+    expect(FACES['r-muster-two']!.text).toEqual([{ t: 'Draw 2' }]);
+    expect(FACES['basic-rules']!.text).toEqual([{ t: 'Draw 1, Play 1' }]);
+    // A rule with a single grouped number shows that number as its badge.
+    for (const id of ALL_CARD_IDS) {
+      const def = CARDS[id]!;
+      if (def.type === 'rule' && def.group && def.numbers?.length === 1) {
+        expect(FACES[id]!.badge, id).toBe(String(def.numbers[0]));
+      }
+    }
+  });
+});
+
+describe('Card component', () => {
+  test('Card renders the type name, the title and colored type words', () => {
+    render(<Card id="r-small-keep" size="hand" />);
+    expect(screen.getByText('New Rule')).toBeInTheDocument();
+    expect(screen.getByText('Small Keep')).toBeInTheDocument();
+    const word = screen.getByText('Keeper');
+    expect(word).toHaveStyle({ color: typeTextColor('keeper') });
+    expect(screen.getByText('2', { selector: '[data-badge]' })).toBeInTheDocument();
+  });
+
+  test('a goal shows its needed cards joined by a plus and colored by type', () => {
+    render(<Card id="g-slay-the-dragon" size="small" />);
+    expect(screen.getByText('Goal')).toBeInTheDocument();
+    expect(screen.getByText('Sword')).toHaveStyle({ color: typeTextColor('keeper') });
+    expect(screen.getByText('Dragon')).toHaveStyle({ color: typeTextColor('creeper') });
+    const art = screen.getByTestId('card-art');
+    expect(art.querySelectorAll('svg')).toHaveLength(2);
+    expect(within(art).getByText('+')).toBeInTheDocument();
+    const paths = art.querySelectorAll('svg');
+    expect(paths[1]!.getAttribute('stroke')).toBe(typeColor('creeper'));
+  });
+
+  test('large adds the full rules text', () => {
+    render(<Card id="a-fair-trade" size="large" />);
+    expect(screen.getByText(CARDS['a-fair-trade']!.text)).toBeInTheDocument();
+  });
+
+  test('the real art slot finds no files yet and returns null', async () => {
+    const real = await vi.importActual<typeof import('../../src/cards/art.ts')>('../../src/cards/art.ts');
+    expect(real.artFor('k-sword')).toBeNull();
+  });
+
+  test('Card shows an art file instead of icons when artFor returns one', () => {
+    artState.urls['k-sword'] = '/art/k-sword.png';
+    render(<Card id="k-sword" size="hand" />);
+    const art = screen.getByTestId('card-art');
+    expect(art.querySelector('img')?.getAttribute('src')).toBe('/art/k-sword.png');
+    expect(art.querySelector('svg')).toBeNull();
+  });
+
+  test('a disabled card is a button with aria-disabled and its reason', async () => {
+    const onActivate = vi.fn();
+    render(<Card id="k-goose" size="hand" onActivate={onActivate} disabledReason="Not your turn" />);
+    const btn = screen.getByRole('button', { name: /Goose/ });
+    expect(btn.tagName).toBe('BUTTON');
+    expect(btn).toHaveAttribute('aria-disabled', 'true');
+    expect(btn).toHaveAttribute('title', 'Not your turn');
+    expect(btn).toHaveAccessibleDescription('Not your turn');
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Not your turn');
+    await userEvent.click(btn);
+    expect(onActivate).not.toHaveBeenCalled();
+  });
+
+  test('an enabled card button calls onActivate; a card without one is not a button', async () => {
+    const onActivate = vi.fn();
+    const { unmount } = render(<Card id="a-lucky-find" size="small" onActivate={onActivate} />);
+    await userEvent.click(screen.getByRole('button', { name: /Lucky Find/ }));
+    expect(onActivate).toHaveBeenCalledTimes(1);
+    unmount();
+    render(<Card id="a-lucky-find" size="small" />);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  test('chip shows the icon and name; CardBack renders', () => {
+    render(<><Card id="c-plague" size="chip" /><CardBack size="small" /></>);
+    expect(screen.getByText('Plague')).toBeInTheDocument();
+    expect(screen.getByTestId('card-back')).toBeInTheDocument();
+  });
+});

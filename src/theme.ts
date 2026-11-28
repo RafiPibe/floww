@@ -33,6 +33,15 @@ export function typeColor(type: CardType): string {
   return TYPE_COLORS[type];
 }
 
+// Text in a type color must reach 4.5:1 on parchment. The New Rule amber
+// (#A86B10) reaches only 3.5:1, so words, banners and badges use a deeper amber.
+// Icons and borders keep the theme color (3:1 is enough for graphics).
+const TYPE_TEXT_COLORS: Record<CardType, string> = { ...TYPE_COLORS, rule: '#8A580C' };
+
+export function typeTextColor(type: CardType): string {
+  return TYPE_TEXT_COLORS[type];
+}
+
 export function typeLabel(type: CardType): string {
   return TYPE_LABELS[type];
 }
@@ -42,4 +51,4 @@ export const fonts = {
   body: "'EB Garamond', Georgia, 'Times New Roman', serif",
 } as const;
 
-export const theme = { colors, fonts, typeColor, typeLabel } as const;
+export const theme = { colors, fonts, typeColor, typeTextColor, typeLabel } as const;

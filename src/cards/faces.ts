@@ -1,0 +1,130 @@
+// Short card faces for the web app: icons, badge and a short, color-coded line.
+// The rules engine's card text stays unchanged; the full text shows on large cards.
+import { CARDS, ALL_CARD_IDS } from '../../supabase/functions/_shared/rules/cards/index.ts';
+import type { CardId, CardType } from '../../supabase/functions/_shared/rules/types.ts';
+import { ICONS, type IconKey } from './icons.ts';
+
+export type FacePart = { t: string; type?: CardType };
+
+export interface Face {
+  icons: IconKey[];
+  /** Stroke color for all icons, as a card type. Defaults to the card's own type. */
+  iconColor?: CardType;
+  /** Per-icon colors (goals: each needed card in its own type color). Wins over iconColor. */
+  iconColors?: CardType[];
+  badge?: string;
+  text: FacePart[];
+}
+
+const K = (t: string): FacePart => ({ t, type: 'keeper' });
+const C = (t: string): FacePart => ({ t, type: 'creeper' });
+const G = (t: string): FacePart => ({ t, type: 'goal' });
+const R = (t: string): FacePart => ({ t, type: 'rule' });
+const A = (t: string): FacePart => ({ t, type: 'action' });
+const P = (t: string): FacePart => ({ t });
+
+function iconOf(id: CardId): IconKey {
+  const key = id.slice(2);
+  if (!Object.hasOwn(ICONS, key)) throw new Error(`no icon for ${id}`);
+  return key as IconKey;
+}
+
+const CREEPER_SUFFIX = ' You cannot win while you have this, unless the Goal names it.';
+
+function objectFace(id: CardId): Face {
+  const def = CARDS[id]!;
+  const line = def.type === 'creeper' && def.text.endsWith(CREEPER_SUFFIX)
+    ? def.text.slice(0, -CREEPER_SUFFIX.length)
+    : def.text;
+  return { icons: [iconOf(id)], text: [P(line)] };
+}
+
+function goalFace(id: CardId): Face {
+  const goal = CARDS[id]!.goal!;
+  if (goal.kind === 'keeper-count') {
+    return { icons: ['keep'], iconColor: 'keeper', badge: String(goal.min), text: [P(`Have ${goal.min} or more `), K('Keepers')] };
+  }
+  const [a, b] = goal.cards.map(c => CARDS[c]!);
+  return {
+    icons: [iconOf(a!.id), iconOf(b!.id)],
+    iconColors: [a!.type, b!.type],
+    text: [{ t: a!.name, type: a!.type }, P(' + '), { t: b!.name, type: b!.type }],
+  };
+}
+
+const HANDWRITTEN: Record<CardId, Face> = {
+  'basic-rules': { icons: ['charter'], text: [P('Draw 1, Play 1')] },
+
+  // New Rules. Badges are totals; "+1" only on bonus rules.
+  'r-muster-two': { icons: ['draw'], badge: '2', text: [P('Draw 2')] },
+  'r-muster-three': { icons: ['draw'], badge: '3', text: [P('Draw 3')] },
+  'r-muster-four': { icons: ['draw'], badge: '4', text: [P('Draw 4')] },
+  'r-muster-five': { icons: ['draw'], badge: '5', text: [P('Draw 5')] },
+  'r-two-deeds': { icons: ['play'], badge: '2', text: [P('Play 2')] },
+  'r-three-deeds': { icons: ['play'], badge: '3', text: [P('Play 3')] },
+  'r-four-deeds': { icons: ['play'], badge: '4', text: [P('Play 4')] },
+  'r-deeds-unbound': { icons: ['play'], badge: 'All', text: [P('Play all')] },
+  'r-lean-winter': { icons: ['hand'], badge: '0', text: [P('Hand limit 0')] },
+  'r-paupers-purse': { icons: ['hand'], badge: '1', text: [P('Hand limit 1')] },
+  'r-merchants-satchel': { icons: ['hand'], badge: '2', text: [P('Hand limit 2')] },
+  'r-small-keep': { icons: ['keep'], iconColor: 'keeper', badge: '2', text: [K('Keeper'), P(' limit 2')] },
+  'r-modest-manor': { icons: ['keep'], iconColor: 'keeper', badge: '3', text: [K('Keeper'), P(' limit 3')] },
+  'r-grand-estate': { icons: ['keep'], iconColor: 'keeper', badge: '4', text: [K('Keeper'), P(' limit 4')] },
+  'r-royal-favor': { icons: ['play'], badge: '+1', text: [P('Most '), K('Keepers'), P(': play +1')] },
+  'r-alms-for-the-poor': { icons: ['draw'], badge: '+1', text: [P('Fewest '), K('Keepers'), P(': draw +1')] },
+  'r-tavern-night': { icons: ['draw', 'play'], badge: '+1', text: [P('Anyone has '), K('Ale'), P(' or '), K('Lute'), P(': draw +1, play +1')] },
+  'r-empty-pockets': { icons: ['draw'], badge: '3', text: [P('Start empty-handed: draw 3 more')] },
+  'r-fortunes-wheel': { icons: ['wheel'], text: [P('Numbers on '), R('New Rules'), P(' and '), A('Actions'), P(' go up 1')] },
+  'r-double-quest': { icons: ['quest'], iconColor: 'goal', text: [P('Two '), G('Goals'), P(' in play; meet either')] },
+  'r-blindfolded-joust': { icons: ['random'], text: [P('First play each turn is random')] },
+  'r-barter': { icons: ['scales'], text: [P('Trade unused plays for draws, end turn')] },
+  'r-wandering-bard': { icons: ['redraw'], text: [P('Once a turn: trade hand '), G('Goals'), P(' for cards')] },
+  'r-fortune-teller': { icons: ['crystal'], text: [P("Once a turn: play the deck's top card")] },
+
+  // Actions
+  'a-peasant-revolt': { icons: ['swap'], text: [P('Swap hands with a player')] },
+  'a-pillage': { icons: ['steal'], iconColor: 'keeper', text: [P('Take a '), K('Keeper'), P(' from a player')] },
+  'a-fair-trade': { icons: ['swap'], text: [P('Swap a '), K('Keeper'), P(' with a player')] },
+  'a-royal-edict': { icons: ['discard'], iconColor: 'rule', text: [P('Discard all '), R('New Rules')] },
+  'a-jesters-prank': { icons: ['discard'], iconColor: 'rule', text: [P('Discard a '), R('New Rule')] },
+  'a-burn-it-down': { icons: ['burn'], text: [P('Discard any player\'s '), K('Keeper')] },
+  'a-changing-of-the-guard': { icons: ['rotate'], text: [P('All hands pass left or right')] },
+  'a-second-wind': { icons: ['again'], text: [P('Take another turn')] },
+  'a-feast-for-all': { icons: ['feast'], text: [P('Draw 1 per player, give 1 to each')] },
+  'a-royal-bounty': { icons: ['draw', 'play'], text: [P('Draw 3, play 2, discard 1')] },
+  'a-scouting-party': { icons: ['draw', 'play'], text: [P('Draw 2, play both')] },
+  'a-lucky-find': { icons: ['draw'], text: [P('Draw 3')] },
+  'a-encore': { icons: ['retrieve'], text: [P('Play an '), A('Action'), P(' or '), R('New Rule'), P(' from the discard')] },
+  'a-clean-slate': { icons: ['redraw'], text: [P('Discard your hand, draw as many')] },
+  'a-pickpocket': { icons: ['steal', 'random'], text: [P('Play a random card from a player\'s hand')] },
+  'a-clean-the-stables': { icons: ['shuffle'], text: [P('Shuffle the discard into the deck')] },
+  'a-lift-the-embargo': { icons: ['unlock'], text: [P('Discard all hand and '), K('Keeper'), P(' limits')] },
+  'a-cut-the-red-tape': { icons: ['scissors'], text: [P('Discard half the '), R('New Rules'), P(', rounded down')] },
+  'a-sleight-of-hand': { icons: ['steal'], text: [P('Take any card in play into your hand')] },
+  'a-redistribute-the-riches': { icons: ['deal'], iconColor: 'keeper', text: [P('Shuffle all '), K('Keepers'), P(' and deal them out')] },
+  'a-holy-water': { icons: ['drop'], text: [P('Discard any player\'s '), C('Creeper')] },
+  'a-pass-the-plague': { icons: ['give'], iconColor: 'creeper', text: [P('Give one of your '), C('Creepers'), P(' to a player')] },
+};
+
+function buildFaces(): Record<CardId, Face> {
+  const out: Record<CardId, Face> = {};
+  for (const id of ALL_CARD_IDS) {
+    const type = CARDS[id]!.type;
+    if (type === 'keeper' || type === 'creeper') out[id] = objectFace(id);
+    else if (type === 'goal') out[id] = goalFace(id);
+    else {
+      const face = HANDWRITTEN[id];
+      if (!face) throw new Error(`no face for ${id}`);
+      out[id] = face;
+    }
+  }
+  return out;
+}
+
+export const FACES: Record<CardId, Face> = buildFaces();
+
+export function faceOf(id: CardId): Face {
+  const f = Object.hasOwn(FACES, id) ? FACES[id] : undefined;
+  if (!f) throw new Error(`unknown card id: ${id}`);
+  return f;
+}
