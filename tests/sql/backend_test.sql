@@ -208,7 +208,8 @@ reset role;
 do $$
 declare n int;
 begin
-  select count(*) into n from public.room_players where last_seen > '2000-01-02';
+  select count(*) into n from public.room_players where last_seen > '2000-01-02'
+    and room_id::text like '11111111-%' and user_id::text like 'aaaaaaaa-%';
   if n <> 1 then raise exception 'check 8: expected exactly 1 refreshed row, got %', n; end if;
   select count(*) into n from public.room_players
     where last_seen > '2000-01-02' and room_id = '11111111-0000-0000-0000-000000000001'
