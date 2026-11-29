@@ -2,6 +2,7 @@
 import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@supabase/supabase-js';
 import type { EngineError } from '../../supabase/functions/_shared/rules/types.ts';
 import type { ServerError } from '../../supabase/functions/_shared/server/types.ts';
+import { noteResult, OFFLINE_TEXT } from './health.ts';
 import { supabase } from './supabase.ts';
 
 export type FunctionName =
@@ -69,8 +70,17 @@ async function readEnvelopeError(response: Response | undefined): Promise<string
   }
 }
 
-/** POSTs a JSON body to an Edge Function and unwraps the { ok, data | error } envelope. */
+/**
+ * POSTs a JSON body to an Edge Function and unwraps the { ok, data | error } envelope. Every result also
+ * tells the connection banner whether the server could be reached.
+ */
 export async function callFunction<T>(name: FunctionName, body: object): Promise<CallResult<T>> {
+  const result = await invoke<T>(name, body);
+  noteResult(result);
+  return result;
+}
+
+async function invoke<T>(name: FunctionName, body: object): Promise<CallResult<T>> {
   const sentAt = Date.now();
   let result: { data: unknown; error: unknown; response?: Response };
   try {
@@ -129,7 +139,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   'wrong-phase': 'You cannot do that right now.',
   unauthorized: 'Your session has expired. Reload the page to sign in again.',
   'method-not-allowed': 'That request was not allowed.',
-  offline: 'Cannot reach the server. Check your connection.',
+  offline: OFFLINE_TEXT,
 };
 
 const GENERIC = 'Something went wrong. Please try again.';

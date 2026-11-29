@@ -1,5 +1,6 @@
-// Small pieces the Home and Room screens share: the remembered name, the name field and the error line.
-import { useId, useState } from 'react';
+// Small pieces the screens share: the remembered name, the name field, the error line and a slow clock.
+import { useEffect, useId, useState } from 'react';
+import { serverNow } from '../lib/api.ts';
 
 const NAME_KEY = 'floww.name';
 export const NAME_MAX = 20;
@@ -56,4 +57,17 @@ export function ErrorLine({ text }: { text: string | null }) {
       {text}
     </p>
   ) : null;
+}
+
+/**
+ * The server's time, refreshed every few seconds, so a host who goes quiet loses the Start or Rematch button
+ * without any event.
+ */
+export function useClock(): number {
+  const [now, setNow] = useState(serverNow);
+  useEffect(() => {
+    const id = setInterval(() => setNow(serverNow()), 5000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
 }

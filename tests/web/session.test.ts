@@ -468,10 +468,22 @@ describe('realtime', () => {
     expect(q.ops).toContainEqual(['eq', 'user_id', 'user-me']);
     expect(q.ops).toContainEqual(['is', 'left_at', null]);
     expect(q.ops).toContainEqual(['eq', 'rooms.code', 'AAAAA']);
-    expect(q.ops).toContainEqual(['neq', 'rooms.status', 'finished']);
     expect(await findRoomByCode('ZZZZZ')).toBeNull();
     fake.results.room_players = [];
     expect(await findRoomByCode('AAAAA')).toBeNull();
+  });
+
+  test('findRoomByCode finds a finished room, so its members reach the End screen after a reload', async () => {
+    fake.results.room_players = [
+      { room_id: 'done', seat: 0, rooms: { id: 'done', code: 'DDDDD', status: 'finished', host_id: 'x', current_game_id: 'g', created_at: '2026-11-28T10:00:00Z' } },
+    ];
+    expect(await findRoomByCode('DDDDD')).toEqual({ roomId: 'done', code: 'DDDDD', status: 'finished', hostId: 'x', currentGameId: 'g' });
+    expect(fake.queriesFor('room_players')[0]!.ops).not.toContainEqual(['neq', 'rooms.status', 'finished']);
+  });
+
+  test('findRoomByCode throws when the query fails, so offline is not taken for "not a member"', async () => {
+    fake.errors.room_players = { message: 'TypeError: Failed to fetch' };
+    await expect(findRoomByCode('AAAAA')).rejects.toThrow();
   });
 });
 

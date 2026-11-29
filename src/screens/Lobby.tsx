@@ -1,12 +1,12 @@
 // The waiting room: the room code, who is here, the turn timer and Start. Everything it shows comes from
 // the session store, which the lobby subscription keeps live. The server decides every rule; a refused
 // Start or Leave shows the server's reason.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { callFunction, errorMessage, serverNow } from '../lib/api.ts';
 import { canStart } from '../lib/hostPick.ts';
 import { sessionStore, useSession } from '../state/session.ts';
-import { ErrorLine } from './shared.tsx';
+import { ErrorLine, useClock } from './shared.tsx';
 import './screens.css';
 
 type Timer = null | 60000 | 120000;
@@ -19,16 +19,6 @@ const TIMER_CHOICES: Array<{ label: string; value: Timer }> = [
 
 function timerText(ms: number | null): string {
   return ms === null ? 'Off' : `${ms / 1000} s`;
-}
-
-/** Re-renders every few seconds so a host who goes quiet loses the Start button without any event. */
-function useClock(): number {
-  const [now, setNow] = useState(serverNow);
-  useEffect(() => {
-    const id = setInterval(() => setNow(serverNow()), 5000);
-    return () => clearInterval(id);
-  }, []);
-  return now;
 }
 
 export function Lobby() {

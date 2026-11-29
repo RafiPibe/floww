@@ -73,6 +73,8 @@ export const LOG_CAP = 200;
 export interface SessionState {
   user: string | null;
   room: RoomInfo | null;
+  /** True once the room row went away (deleted, or no longer readable to me); a new row clears it. */
+  roomClosed: boolean;
   players: PlayerInfo[];
   online: Set<string>;
   /** The game the view and log belong to. */
@@ -102,6 +104,7 @@ export interface SessionState {
 const empty = {
   user: null,
   room: null,
+  roomClosed: false,
   players: [] as PlayerInfo[],
   online: new Set<string>(),
   gameId: null,
@@ -145,7 +148,7 @@ export const sessionStore = createStore<SessionState>()((set, get) => ({
 
   setUser: (user) => set({ user }),
 
-  applyRoom: (row) => set({ room: row ? toRoom(row) : null }),
+  applyRoom: (row) => set(row ? { room: toRoom(row), roomClosed: false } : { room: null, roomClosed: true }),
 
   applyPlayers: (rows) => set({ players: rows.map(toPlayer).sort(bySeat) }),
 

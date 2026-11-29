@@ -96,6 +96,8 @@ class Fake {
   userId = 'user-me';
   queries: QueryCall[] = [];
   results: Record<string, unknown> = {};
+  /** When set for a table, its queries answer with this error and no data. */
+  errors: Record<string, unknown> = {};
   /** Every channel ever created, in order. */
   channels: FakeChannel[] = [];
   /** The channels the socket still holds (joined or leaving), as RealtimeClient.channels. */
@@ -117,6 +119,7 @@ class Fake {
     this.userId = 'user-me';
     this.queries = [];
     this.results = {};
+    this.errors = {};
     this.channels = [];
     this.socketChannels = [];
     this.pendingRemovals = [];
@@ -154,7 +157,10 @@ class Fake {
       const call: QueryCall = { table, ops: [] };
       this.queries.push(call);
       const gate = this.gate ?? Promise.resolve();
-      const result = () => gate.then(() => ({ data: this.results[table] ?? null, error: null }));
+      const result = () =>
+        gate.then(() =>
+          this.errors[table] ? { data: null, error: this.errors[table] } : { data: this.results[table] ?? null, error: null },
+        );
       const builder: Record<string, unknown> = {};
       for (const m of ['select', 'eq', 'is', 'neq', 'order', 'limit', 'in']) {
         builder[m] = (...args: unknown[]) => {

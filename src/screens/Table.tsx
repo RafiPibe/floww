@@ -26,6 +26,7 @@ import { WaitingBanner } from '../table/WaitingBanner.tsx';
 import { disabledReason } from '../table/reasons.ts';
 import type { ZoomFrom } from '../table/types.ts';
 import { WinRise } from '../table/WinRise.tsx';
+import { ConfirmDialog } from './ConfirmDialog.tsx';
 import '../table/table.css';
 
 export const STALE_NOTICE = 'Someone moved first. The table is updated.';
@@ -76,9 +77,15 @@ function useTableSounds(view: PlayerView | null) {
 export interface TableProps {
   /** Called once the win sequence has finished; the End screen takes over from there. */
   onWinDone?: () => void;
+  /** Called after I have left the game and the store is cleared; the Room goes Home. */
+  onLeft?: () => void;
 }
 
-export function Table({ onWinDone }: TableProps = {}) {
+/** The leave confirmation. */
+export const LEAVE_TITLE = 'Leave the game?';
+export const LEAVE_BODY = 'You will be removed from this game.';
+
+export function Table({ onWinDone, onLeft }: TableProps = {}) {
   const room = useSession((s) => s.room);
   const gameId = room?.currentGameId ?? null;
   const view = useSession((s) => s.view);
@@ -252,6 +259,26 @@ export function Table({ onWinDone }: TableProps = {}) {
   }, []);
   const removable = useRemovable(view);
 
+  // Leaving during a game asks first, then leave-room marks me gone and the Room goes Home.
+  const [leaving, setLeaving] = useState<{ busy: boolean; error: string | null } | null>(null);
+  const leave = useCallback(async () => {
+    const roomId = sessionStore.getState().room?.id;
+    if (!roomId) return;
+    setLeaving({ busy: true, error: null });
+    let result;
+    try {
+      result = await callFunction('leave-room', { roomId });
+    } catch {
+      result = { ok: false as const, error: 'server-error', status: 0 };
+    }
+    if (!result.ok && result.error !== 'not-a-member') {
+      setLeaving({ busy: false, error: errorMessage(result.error) });
+      return;
+    }
+    sessionStore.getState().reset();
+    onLeft?.();
+  }, [onLeft]);
+
   if (!view) {
     return (
       <main className="fl-page" data-testid="table">
@@ -285,6 +312,9 @@ export function Table({ onWinDone }: TableProps = {}) {
         <div className="fl-table__tools" data-slot="timer">
           <Timer view={view} />
           <MuteButton />
+          <button type="button" className="fl-leave" aria-label="Leave game" onClick={() => setLeaving({ busy: false, error: null })}>
+            Leave
+          </button>
         </div>
       </header>
 
@@ -325,7 +355,7 @@ export function Table({ onWinDone }: TableProps = {}) {
             view={view}
             wheel={wheel}
             busy={busy}
-            suspended={zoom !== null}
+            suspended={zoom !== null || leaving !== null}
             onAnswer={(choice) => void send({ type: 'answer', promptId: prompt.id, choice })}
             onZoom={openZoom}
             fallbackFocus={handRef}
@@ -348,6 +378,18 @@ export function Table({ onWinDone }: TableProps = {}) {
             play(id);
           }}
           onClose={closeZoom}
+        />
+      )}
+      {leaving && (
+        <ConfirmDialog
+          title={LEAVE_TITLE}
+          body={LEAVE_BODY}
+          confirmLabel="Leave"
+          cancelLabel="Stay"
+          busy={leaving.busy}
+          error={leaving.error}
+          onConfirm={() => void leave()}
+          onCancel={() => setLeaving(null)}
         />
       )}
     </main>
