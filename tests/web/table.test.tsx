@@ -153,6 +153,31 @@ describe('Table layout', () => {
     expect(within(rules).getByText('Draw 3')).toBeInTheDocument();
   });
 
+  it('never shows the old ended view under the new game id when a rematch switches games', () => {
+    seed(midView({ ended: 'win', winner: 'ben', version: 40 }));
+    render(<Table />);
+    expect(screen.getByTestId('win-rise')).toBeInTheDocument();
+    // What was on the page in the commit that switched to the new game, before the store dropped the old view.
+    let seen: { version: string | null; winRise: boolean } | null = null;
+    mocks.subscribeGame.mockImplementation((id: string) => {
+      if (id === 'game-2') {
+        seen = {
+          version: screen.getByTestId('table').getAttribute('data-version'),
+          winRise: screen.queryByTestId('win-rise') !== null,
+        };
+      }
+      return mocks.stopGame;
+    });
+    act(() => {
+      sessionStore.getState().applyRoom({
+        id: ROOM_ID, code: 'KNGHT', host_id: 'me', status: 'playing', settings: { turnTimerMs: null },
+        current_game_id: 'game-2', created_at: new Date(0).toISOString(),
+      });
+    });
+    expect(seen).toEqual({ version: null, winRise: false });
+    expect(screen.getByText('Dealing the cards...')).toBeInTheDocument();
+  });
+
   it('subscribes to the game and stops on unmount', () => {
     seed(midView());
     const { unmount } = render(<Table />);

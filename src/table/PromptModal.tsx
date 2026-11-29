@@ -165,14 +165,40 @@ export function PromptModal({ prompt, view, wheel, busy, suspended, onAnswer, on
   // Heading, help line and the eyebrow that names the Action asking.
   let title: ReactNode;
   let help: ReactNode;
-  const action = view.resolving[view.resolving.length - 1];
+  // The newest Action resolving; a Goal waiting there with Double Quest is not an Action asking.
+  const action = view.resolving.filter((id) => CARDS[id]?.type === 'action').at(-1);
   let showAction = action !== undefined;
+  // Double Quest with two Goals in play: the new Goal waits on top of resolving while I pick an old one.
+  const top = view.resolving.at(-1);
+  const newGoal =
+    prompt.kind === 'choose-cards' &&
+    top !== undefined &&
+    CARDS[top]?.type === 'goal' &&
+    prompt.options.length > 0 &&
+    prompt.options.every((id) => CARDS[id]?.type === 'goal' && view.goals.includes(id))
+      ? top
+      : null;
   switch (prompt.kind) {
     case 'choose-player':
       title = prompt.max === 1 ? 'Choose a player' : 'Choose players';
       help = 'Pick a player, then press Confirm.';
       break;
     case 'choose-cards':
+      if (newGoal) {
+        showAction = false;
+        title = (
+          <>
+            Choose the old <Word type="goal">Goal</Word> to discard
+          </>
+        );
+        help = (
+          <>
+            <CardName id={newGoal} /> is coming into play, and <CardName id="r-double-quest" /> allows only two{' '}
+            <Word type="goal">Goals</Word>.
+          </>
+        );
+        break;
+      }
       title = countTitle(prompt.min, prompt.max);
       help =
         prompt.max > 1

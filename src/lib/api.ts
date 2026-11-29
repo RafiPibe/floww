@@ -3,7 +3,7 @@ import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@s
 import type { EngineError } from '../../supabase/functions/_shared/rules/types.ts';
 import type { ServerError } from '../../supabase/functions/_shared/server/types.ts';
 import { noteResult, OFFLINE_TEXT } from './health.ts';
-import { supabase } from './supabase.ts';
+import { ensureSignedIn, supabase } from './supabase.ts';
 
 export type FunctionName =
   | 'create-room'
@@ -56,15 +56,16 @@ function codeForStatus(status: number): string {
 }
 
 function isNetworkError(e: unknown): boolean {
-  return e instanceof FunctionsFetchError || e instanceof TypeError || (e as { name?: string } | null)?.name === 'FunctionsFetchError';
+  const name = (e as { name?: string } | null)?.name;
+  return e instanceof FunctionsFetchError || e instanceof TypeError || name === 'FunctionsFetchError' || name === 'AuthRetryableFetchError';
 }
 
+/** The error code of our own { ok: false, error } envelope in a failed response, or null for any other body. */
 async function readEnvelopeError(response: Response | undefined): Promise<string | null> {
   if (!response) return null;
   try {
-    const body: unknown = await response.json();
-    const error = (body as { error?: unknown } | null)?.error;
-    return typeof error === 'string' ? error : null;
+    const body = (await response.json()) as { ok?: unknown; error?: unknown } | null;
+    return body?.ok === false && typeof body.error === 'string' ? body.error : null;
   } catch {
     return null;
   }
@@ -82,6 +83,15 @@ export async function callFunction<T>(name: FunctionName, body: object): Promise
 
 /** One call. `answered` is true when our own function code answered, with data or an error code. */
 async function invoke<T>(name: FunctionName, body: object): Promise<{ result: CallResult<T>; answered: boolean }> {
+  // Every function needs a user token. A call made before the anonymous sign-in has finished (Create room
+  // pressed as Home opens) would go out with only the publishable key and come back 401, so it waits for the
+  // sign-in first; ensureSignedIn shares one sign-in between callers.
+  try {
+    await ensureSignedIn();
+  } catch (e) {
+    if (isNetworkError(e)) return { result: OFFLINE, answered: false };
+    return { result: { ok: false, error: 'server-error', status: 0 }, answered: false };
+  }
   const sentAt = Date.now();
   let result: { data: unknown; error: unknown; response?: Response };
   try {

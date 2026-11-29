@@ -283,21 +283,22 @@ export async function findCurrentRoom(): Promise<CurrentRoom | null> {
 }
 
 /**
- * The room with this join code if I am still in it, else null. A finished room counts, so its members reach
- * the End screen after a reload. A failed query throws, so the caller can tell "not a member" from "could
- * not ask".
+ * The room with this join code if I have a row in it, else null. A finished room counts, so its members
+ * reach the End screen after a reload. A row that has left counts too, with `left` set, so a player who was
+ * removed from the game is told so instead of being offered a Join that fails. A failed query throws, so the
+ * caller can tell "not a member" from "could not ask".
  */
-export async function findRoomByCode(code: string): Promise<CurrentRoom | null> {
+export async function findRoomByCode(code: string): Promise<(CurrentRoom & { left: boolean }) | null> {
   const me = await ensureSignedIn();
   const { data, error } = await supabase
     .from('room_players')
-    .select('room_id, seat, rooms!inner(id, code, status, host_id, current_game_id, created_at)')
+    .select('room_id, seat, left_at, rooms!inner(id, code, status, host_id, current_game_id, created_at)')
     .eq('user_id', me)
-    .is('left_at', null)
     .eq('rooms.code', code);
   if (error) throw new Error('room lookup failed');
   if (!data) return null;
-  const rows = (data as unknown as CurrentRoomDbRow[]).filter((r) => r.rooms && r.rooms.code === code);
-  const room = rows[0]?.rooms;
-  return room ? toCurrent(room) : null;
+  const rows = (data as unknown as Array<CurrentRoomDbRow & { left_at?: string | null }>).filter((r) => r.rooms && r.rooms.code === code);
+  // A row still in the room wins over one that has left.
+  const row = rows.find((r) => !r.left_at) ?? rows[0];
+  return row?.rooms ? { ...toCurrent(row.rooms), left: Boolean(row.left_at) } : null;
 }

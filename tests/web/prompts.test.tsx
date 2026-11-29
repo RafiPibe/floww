@@ -237,6 +237,33 @@ describe('PromptModal: one test per prompt kind, each checking the shape of the 
     expect(answers()).toEqual([{ type: 'answer', promptId: 7, choice: ['g-charge'] }]);
   });
 
+  it('Double Quest replace: names the old Goal to discard and the new Goal coming in', async () => {
+    const rules = [...midView().rules, 'r-double-quest'];
+    seed(
+      withPrompt(prompt({ kind: 'choose-cards', options: ['g-the-feast', 'g-charge'] }), {
+        rules, goals: ['g-the-feast', 'g-charge'], resolving: ['g-hatching-fire'],
+      }),
+    );
+    const user = userEvent.setup();
+    render(<Table />);
+    expect(dialog()).toHaveAccessibleName('Choose the old Goal to discard');
+    expect(dialog()).toHaveAccessibleDescription(/Hatching Fire/);
+    const goal = within(dialog()).getByText('Hatching Fire', { selector: '[data-type]' });
+    expect(goal).toHaveAttribute('data-type', 'goal');
+    // The new Goal is not an Action asking, so no eyebrow names it.
+    expect(dialog().querySelector('.fl-prompt__from')).toBeNull();
+    await user.click(option(/^Charge!, Goal/));
+    await user.click(confirm());
+    expect(answers()).toEqual([{ type: 'answer', promptId: 7, choice: ['g-charge'] }]);
+  });
+
+  it('a choose-cards prompt from an Action keeps the plain heading and names the Action', () => {
+    seed(withPrompt(prompt({ kind: 'choose-cards', options: ['g-the-feast'] }), { resolving: ['a-pillage'] }));
+    render(<Table />);
+    expect(dialog()).toHaveAccessibleName('Choose a card');
+    expect(dialog().querySelector('.fl-prompt__from')).toHaveTextContent('Pillage');
+  });
+
   it('plague-discard: one card id from in front of me', async () => {
     seed(withPrompt(prompt({ kind: 'plague-discard', options: ['k-ale'] })));
     const user = userEvent.setup();
@@ -495,12 +522,30 @@ describe('Remove button', () => {
     expect(within(ben()).queryByRole('button', { name: /Remove/ })).toBeNull();
   });
 
-  it('sends remove-player with the room and the target', async () => {
+  const removeDialog = () => screen.getByRole('dialog', { name: 'Remove Ben from this game?' });
+
+  it('asks first; Cancel keeps the player and sends nothing', async () => {
+    seed(midView(), { lastSeen: { ben: T0 - 11 * MIN } });
+    render(<Table />);
+    const opener = within(ben()).getByRole('button', { name: /Remove/ });
+    fireEvent.click(opener);
+    expect(removeDialog()).toHaveAttribute('aria-modal', 'true');
+    expect(removeDialog()).toHaveAccessibleDescription('Their hand and cards in play are discarded.');
+    fireEvent.click(within(removeDialog()).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(async () => {});
+    expect(calls('remove-player')).toEqual([]);
+  });
+
+  it('sends remove-player with the room and the target once confirmed', async () => {
     seed(midView(), { lastSeen: { ben: T0 - 11 * MIN } });
     render(<Table />);
     fireEvent.click(within(ben()).getByRole('button', { name: /Remove/ }));
+    expect(calls('remove-player')).toEqual([]);
+    fireEvent.click(within(removeDialog()).getByRole('button', { name: 'Remove' }));
     await act(async () => {});
     expect(calls('remove-player')).toEqual([['remove-player', { roomId: ROOM_ID, target: 'ben' }]]);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('not-gone shows its message', async () => {
@@ -508,6 +553,7 @@ describe('Remove button', () => {
     seed(midView(), { lastSeen: { ben: T0 - 11 * MIN } });
     render(<Table />);
     fireEvent.click(within(ben()).getByRole('button', { name: /Remove/ }));
+    fireEvent.click(within(removeDialog()).getByRole('button', { name: 'Remove' }));
     await act(async () => {});
     expect(screen.getByText(errorMessage('not-gone'))).toBeInTheDocument();
   });

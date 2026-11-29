@@ -92,6 +92,10 @@ export interface TableProps {
 export const LEAVE_TITLE = 'Leave the game?';
 export const LEAVE_BODY = 'You will be removed from this game.';
 
+/** The remove confirmation. */
+export const removeTitle = (name: string) => `Remove ${name} from this game?`;
+export const REMOVE_BODY = 'Their hand and cards in play are discarded.';
+
 /** The open or closed mark on a strip's button. */
 function Chevron({ open }: { open: boolean }) {
   return (
@@ -104,7 +108,12 @@ function Chevron({ open }: { open: boolean }) {
 export function Table({ onWinDone, onLeft }: TableProps = {}) {
   const room = useSession((s) => s.room);
   const gameId = room?.currentGameId ?? null;
-  const view = useSession((s) => s.view);
+  // Once the room names its current game, the view counts only when it belongs to that game. After a rematch
+  // the old, ended view is still in the store for one render, until the effect below switches the store to
+  // the new game. (The dev fixture page names no game and shows the view it put in the store.)
+  const storeView = useSession((s) => s.view);
+  const viewGame = useSession((s) => s.gameId);
+  const view = gameId === null || viewGame === gameId ? storeView : null;
   const log = useSession((s) => s.log);
   const notice = useSession((s) => s.notice);
   const online = useSession((s) => s.online);
@@ -339,6 +348,8 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
     });
   }, []);
   const removable = useRemovable(view);
+  // Removing someone discards their hand and cards in play, so it asks first.
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
 
   // Leaving during a game asks first, then leave-room marks me gone and the Room goes Home. While the call
   // is in flight the store's leavingGame flag keeps this Table (and the dialog) on screen, even if my view
@@ -444,7 +455,7 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
       )}
 
       {layout === 'desktop' ? (
-        <Opponents view={view} online={online} wheel={wheel} onZoom={openZoom} removable={removable} removing={removing} onRemove={(id) => void remove(id)} />
+        <Opponents view={view} online={online} wheel={wheel} onZoom={openZoom} removable={removable} removing={removing} onRemove={setConfirmRemove} />
       ) : (
         <div className={['fl-strip', 'fl-strip--others', othersOpen && 'fl-strip--open'].filter(Boolean).join(' ')}>
           <h2 className="fl-strip__head">
@@ -462,7 +473,7 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
             onZoom={openZoom}
             removable={removable}
             removing={removing}
-            onRemove={(id) => void remove(id)}
+            onRemove={setConfirmRemove}
           />
         </div>
       )}
@@ -540,6 +551,20 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
           error={leaving.error}
           onConfirm={() => void leave()}
           onCancel={() => setLeaving(null)}
+        />
+      )}
+      {confirmRemove !== null && (
+        <ConfirmDialog
+          title={removeTitle(view.players.find((p) => p.id === confirmRemove)?.name ?? 'this player')}
+          body={REMOVE_BODY}
+          confirmLabel="Remove"
+          cancelLabel="Cancel"
+          onConfirm={() => {
+            const target = confirmRemove;
+            setConfirmRemove(null);
+            void remove(target);
+          }}
+          onCancel={() => setConfirmRemove(null)}
         />
       )}
       <RotateNotice />

@@ -93,9 +93,13 @@ function renderRoom() {
   );
 }
 
-function member(status: RoomDbRow['status']) {
+function member(status: RoomDbRow['status'], left = false) {
   mocks.findRoomByCode.mockImplementation((code: string) =>
-    Promise.resolve(code === 'KNGHT' ? { roomId: ROOM_ID, code, status, hostId: world.room.host_id, currentGameId: world.room.current_game_id } : null),
+    Promise.resolve(
+      code === 'KNGHT'
+        ? { roomId: ROOM_ID, code, status, hostId: world.room.host_id, currentGameId: world.room.current_game_id, left }
+        : null,
+    ),
   );
 }
 
@@ -452,6 +456,92 @@ describe('Leave during a game', () => {
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Leave' }));
     expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('Cannot reach the server. Check your connection.');
     expect(screen.getByTestId('where')).toHaveTextContent('/r/KNGHT');
+  });
+});
+
+describe('Removed player', () => {
+  const REMOVED = 'You were removed from this game after being away.';
+  /** My view once the server has removed me: no hand, and my entry marked removed. */
+  const removedView = (over: Partial<PlayerView> = {}) =>
+    midView({
+      hand: [],
+      version: 30,
+      players: midView().players.map((p) => (p.id === 'me' ? { ...p, removed: true, handCount: 0, inPlay: [] } : p)),
+      hints: { playable: [], canEndTurn: false, mustPlayRandom: false, usable: [] },
+      ...over,
+    });
+  const claims = () => mocks.callFunction.mock.calls.filter(([name]) => name === 'claim-timeout');
+
+  it('removed mid-game shows the message with a way Home, and makes no claims', async () => {
+    world.views[GAME_ID] = midView();
+    member('playing');
+    renderRoom();
+    await screen.findByTestId('table');
+    await waitFor(() => expect(sessionStore.getState().view).not.toBeNull());
+    // The server removes me: my row gets left_at and my view marks me removed, with a turn deadline passed.
+    const passed = mocks.now.value - 5000;
+    act(() => {
+      sessionStore.getState().upsertPlayer(playerRow('me', 'Ana', 0, 11 * 60_000, true));
+    });
+    pushView(removedView({ turn: { ...midView().turn, player: 'ben', deadline: passed } }));
+    expect(screen.getByText(REMOVED)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
+    expect(screen.queryByTestId('table')).toBeNull();
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(claims()).toEqual([]);
+  });
+
+  it('a removed view alone (my row not updated yet) also shows the message', async () => {
+    world.views[GAME_ID] = midView();
+    member('playing');
+    renderRoom();
+    await screen.findByTestId('table');
+    await waitFor(() => expect(sessionStore.getState().view).not.toBeNull());
+    pushView(removedView());
+    expect(screen.getByText(REMOVED)).toBeInTheDocument();
+    expect(screen.queryByTestId('table')).toBeNull();
+  });
+
+  it('removed and then a rematch shows the message, not "Dealing the cards..."', async () => {
+    world.views[GAME_ID] = midView();
+    member('playing');
+    renderRoom();
+    await screen.findByTestId('table');
+    await waitFor(() => expect(sessionStore.getState().view).not.toBeNull());
+    act(() => {
+      sessionStore.getState().upsertPlayer(playerRow('me', 'Ana', 0, 11 * 60_000, true));
+    });
+    pushView(removedView());
+    pushView(removedView({ ended: 'win', winner: 'ben', version: 31 }));
+    pushRoom(roomRow({ status: 'finished' }));
+    // The others start a new game; I have no player_views row in it.
+    pushRoom(roomRow({ status: 'playing', current_game_id: 'game-2' }));
+    expect(screen.getByText(REMOVED)).toBeInTheDocument();
+    expect(screen.queryByText('Dealing the cards...')).toBeNull();
+    expect(screen.queryByTestId('end')).toBeNull();
+    expect(mocks.subscribeGame).not.toHaveBeenCalledWith('game-2');
+  });
+
+  it('after a reload shows the message instead of the Join form', async () => {
+    world.players = [playerRow('me', 'Ana', 0, 11 * 60_000, true), playerRow('ben', 'Ben', 1), playerRow('cara', 'Cara', 2)];
+    world.views[GAME_ID] = removedView();
+    member('playing', true);
+    renderRoom();
+    expect(await screen.findByText(REMOVED)).toBeInTheDocument();
+    expect(screen.queryByTestId('room-join')).toBeNull();
+    expect(screen.queryByTestId('table')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
+  });
+
+  it('after a reload into a rematch I am not in, shows the message too', async () => {
+    world.room = roomRow({ current_game_id: 'game-2' });
+    world.players = [playerRow('me', 'Ana', 0, 11 * 60_000, true), playerRow('ben', 'Ben', 1), playerRow('cara', 'Cara', 2)];
+    member('playing', true);
+    renderRoom();
+    expect(await screen.findByText(REMOVED)).toBeInTheDocument();
+    expect(screen.queryByText('Dealing the cards...')).toBeNull();
   });
 });
 

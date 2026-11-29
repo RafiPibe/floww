@@ -277,6 +277,36 @@ describe('Nested Actions', () => {
   });
 });
 
+describe('Double Quest Goal waiting in resolving', () => {
+  const bells = () => firstNotes().filter((f) => f === sound.SOUNDS.action[0]!.f).length;
+  const quest = (over: Partial<PlayerView> = {}) =>
+    bensTurn({ rules: [...midView().rules, 'r-double-quest'], goals: ['g-the-feast', 'g-charge'], ...over });
+
+  it('is not shown as an Action: no overlay, no bell, no announcement', async () => {
+    sound.unlockAudio();
+    const base = quest();
+    seed(base);
+    render(<Table />);
+    update(quest({ resolving: ['g-hatching-fire'], turn: { ...base.turn, plays: 1 }, version: base.version + 1 }));
+    expect(screen.queryByTestId('action-overlay')).toBeNull();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(bells()).toBe(0);
+    expect(screen.getByTestId('announcer')).not.toHaveTextContent('plays an Action');
+    // The old Goal is discarded and the new one takes its place: still no overlay.
+    update(quest({ goals: ['g-charge', 'g-hatching-fire'], discard: [...base.discard, 'g-the-feast'], turn: { ...base.turn, plays: 1 }, version: base.version + 2 }));
+    expect(screen.queryByTestId('action-overlay')).toBeNull();
+    expect(bells()).toBe(0);
+  });
+
+  it('nextShown leaves the Goal out and shows only the Actions in resolving', () => {
+    const base = quest();
+    expect(nextShown(base, quest({ resolving: ['g-hatching-fire'], version: base.version + 1 }), null, 0)).toBeNull();
+    const shown = nextShown(base, quest({ resolving: ['a-pillage', 'g-hatching-fire'], version: base.version + 1 }), null, 0)!;
+    expect(shown.cards).toEqual(['a-pillage']);
+    expect(shown.announce).toBe('Ben plays an Action: Pillage');
+  });
+});
+
 describe('Reduced motion', () => {
   it('uses movement by default', () => {
     mockReducedMotion(false);

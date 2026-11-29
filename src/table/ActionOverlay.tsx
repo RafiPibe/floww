@@ -3,6 +3,8 @@
 // Action that resolves at once (no prompt) is in the discard pile in the very next view, so the overlay also
 // opens for a played Action that lands straight on the pile, and holds it for a moment. The overlay never
 // takes input and sits below prompts, the waiting banner, the notice and the zoom; the view stays the truth.
+// Only Actions count: with Double Quest a new Goal also waits in `resolving` while its player picks the old
+// Goal to discard, and that Goal is not shown here.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
 import { AnimatePresence, animate, m, useMotionValue, type Variants } from 'framer-motion';
 import { Card } from '../cards/Card.tsx';
@@ -30,6 +32,11 @@ export interface ShownAction {
   quiet: boolean;
 }
 
+/** The Actions in a view's resolving list, oldest first; any other card waiting there is left out. */
+export function resolvingActions(view: PlayerView): CardId[] {
+  return view.resolving.filter((id) => CARDS[id]?.type === 'action');
+}
+
 /** True when list is the start of other (a nested Action finished and left the top). */
 function isPrefix(list: CardId[], other: CardId[]): boolean {
   return list.length <= other.length && list.every((id, i) => other[i] === id);
@@ -45,8 +52,9 @@ export function nextShown(prev: PlayerView | null, view: PlayerView, shown: Show
   if (view.ended) return null;
   const player = view.players.find((p) => p.id === view.turn.player)?.name ?? 'Someone';
   const quiet = prev !== null && !isLiveStep(prev, view);
+  const resolving = resolvingActions(view);
   const fresh = (top: CardId, key: string): ShownAction => ({
-    cards: view.resolving.length > 0 ? [...view.resolving] : [top],
+    cards: resolving.length > 0 ? [...resolving] : [top],
     player,
     openedAt: now,
     key,
@@ -54,14 +62,14 @@ export function nextShown(prev: PlayerView | null, view: PlayerView, shown: Show
     announce: `${player} plays an Action: ${CARDS[top]?.name ?? top}`,
     quiet,
   });
-  if (view.resolving.length > 0) {
-    const key = view.resolving.join(',');
+  if (resolving.length > 0) {
+    const key = resolving.join(',');
     if (shown && shown.key === key) return shown;
-    const top = view.resolving[view.resolving.length - 1]!;
+    const top = resolving[resolving.length - 1]!;
     if (shown && shown.cards.includes(top)) {
       // The top card was already shown: no new bell or announcement.
-      const openedAt = isPrefix(view.resolving, shown.cards) ? shown.openedAt : now;
-      return { ...shown, cards: [...view.resolving], key, openedAt };
+      const openedAt = isPrefix(resolving, shown.cards) ? shown.openedAt : now;
+      return { ...shown, cards: [...resolving], key, openedAt };
     }
     return fresh(top, key);
   }
@@ -171,7 +179,7 @@ export function ActionOverlay({ view, wheel, onAnnounce, onOpenChange }: ActionO
   }
 
   // Close after the hold time once nothing is resolving.
-  const resolvingNow = view.resolving.length > 0;
+  const resolvingNow = resolvingActions(view).length > 0;
   useEffect(() => {
     if (!shown || resolvingNow) return;
     const left = Math.max(0, ACTION_HOLD_MS - (Date.now() - shown.openedAt));

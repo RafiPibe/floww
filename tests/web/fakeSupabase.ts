@@ -112,6 +112,8 @@ class Fake {
     data: { ok: true, data: null },
     error: null,
   });
+  /** What ensureSignedIn does; a test can make it wait or fail. */
+  signIn: () => Promise<string> = async () => this.userId;
 
   reset(): void {
     // Settle any unsubscribe still waiting, so no caller waits on it forever.
@@ -127,6 +129,7 @@ class Fake {
     this.rpcCalls = [];
     this.setAuthCalls = [];
     this.invoke = async () => ({ data: { ok: true, data: null }, error: null });
+    this.signIn = async () => this.userId;
   }
 
   /** Confirms every pending unsubscribe: those channels are torn down and leave the socket. */
@@ -224,7 +227,7 @@ export const fake = new Fake();
 /** The module shape of src/lib/supabase.ts. */
 export const fakeModule = {
   supabase: fake.client,
-  ensureSignedIn: async () => fake.userId,
+  ensureSignedIn: () => fake.signIn(),
 };
 
 /** Lets pending promise callbacks run. */

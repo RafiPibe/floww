@@ -463,10 +463,9 @@ describe('realtime', () => {
     fake.results.room_players = [
       { room_id: 'old', seat: 0, rooms: { id: 'old', code: 'AAAAA', status: 'lobby', host_id: 'x', current_game_id: null, created_at: '2026-11-28T10:00:00Z' } },
     ];
-    expect(await findRoomByCode('AAAAA')).toEqual({ roomId: 'old', code: 'AAAAA', status: 'lobby', hostId: 'x', currentGameId: null });
+    expect(await findRoomByCode('AAAAA')).toEqual({ roomId: 'old', code: 'AAAAA', status: 'lobby', hostId: 'x', currentGameId: null, left: false });
     const q = fake.queriesFor('room_players')[0]!;
     expect(q.ops).toContainEqual(['eq', 'user_id', 'user-me']);
-    expect(q.ops).toContainEqual(['is', 'left_at', null]);
     expect(q.ops).toContainEqual(['eq', 'rooms.code', 'AAAAA']);
     expect(await findRoomByCode('ZZZZZ')).toBeNull();
     fake.results.room_players = [];
@@ -477,8 +476,16 @@ describe('realtime', () => {
     fake.results.room_players = [
       { room_id: 'done', seat: 0, rooms: { id: 'done', code: 'DDDDD', status: 'finished', host_id: 'x', current_game_id: 'g', created_at: '2026-11-28T10:00:00Z' } },
     ];
-    expect(await findRoomByCode('DDDDD')).toEqual({ roomId: 'done', code: 'DDDDD', status: 'finished', hostId: 'x', currentGameId: 'g' });
+    expect(await findRoomByCode('DDDDD')).toEqual({ roomId: 'done', code: 'DDDDD', status: 'finished', hostId: 'x', currentGameId: 'g', left: false });
     expect(fake.queriesFor('room_players')[0]!.ops).not.toContainEqual(['neq', 'rooms.status', 'finished']);
+  });
+
+  test('findRoomByCode returns a row that has left, marked left, so a removed player is told so', async () => {
+    fake.results.room_players = [
+      { room_id: 'r', seat: 1, left_at: '2026-11-29T10:00:00Z', rooms: { id: 'r', code: 'EEEEE', status: 'playing', host_id: 'x', current_game_id: 'g', created_at: '2026-11-28T10:00:00Z' } },
+    ];
+    expect(await findRoomByCode('EEEEE')).toEqual({ roomId: 'r', code: 'EEEEE', status: 'playing', hostId: 'x', currentGameId: 'g', left: true });
+    expect(fake.queriesFor('room_players')[0]!.ops).not.toContainEqual(['is', 'left_at', null]);
   });
 
   test('findRoomByCode throws when the query fails, so offline is not taken for "not a member"', async () => {
@@ -497,5 +504,29 @@ describe('heartbeat', () => {
     stop();
     vi.advanceTimersByTime(60_000);
     expect(fake.rpcCalls).toHaveLength(3);
+  });
+
+  test('beats once when a hidden tab becomes visible again, and not after stop', () => {
+    vi.useFakeTimers();
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'hidden' as DocumentVisibilityState });
+    vi.stubGlobal('document', doc);
+    try {
+      const stop = startHeartbeat(ROOM);
+      expect(fake.rpcCalls).toHaveLength(1);
+      // Going hidden sends nothing.
+      doc.dispatchEvent(new Event('visibilitychange'));
+      expect(fake.rpcCalls).toHaveLength(1);
+      doc.visibilityState = 'visible';
+      doc.dispatchEvent(new Event('visibilitychange'));
+      expect(fake.rpcCalls).toEqual([
+        ['heartbeat', { p_room: ROOM }],
+        ['heartbeat', { p_room: ROOM }],
+      ]);
+      stop();
+      doc.dispatchEvent(new Event('visibilitychange'));
+      expect(fake.rpcCalls).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

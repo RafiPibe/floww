@@ -89,7 +89,7 @@ The test cannot run in a container without network access to `*.supabase.co`; ru
 ### Run it
 
 ```sh
-cd "$HOME/Documents/Le Projects/floww-repo" && git pull && npm install && npx playwright install chromium && npm run e2e
+cd path/to/floww && git pull && npm install && npx playwright install chromium && npm run e2e
 ```
 
 `git pull` brings in the test only when the `frontend` branch is checked out (`git checkout frontend`

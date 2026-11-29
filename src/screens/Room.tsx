@@ -1,7 +1,9 @@
 // The /r/:code page. It finds out whether I am in this room, offers Join when I am not, and while I am a
 // member it runs the heartbeat and the lobby subscription and shows the Lobby, the Table once the room is no
 // longer in the lobby, and the End screen once the current game has ended. A finished room is still shown to
-// its members, so the End screen is there after a reload too.
+// its members, so the End screen is there after a reload too. A player the others removed after 10 minutes
+// away keeps a room_players row with left_at set and can still read the room, so once the game has started
+// they get a short message and a way Home instead of the Table, the End screen or the Join form.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { callFunction, errorMessage } from '../lib/api.ts';
@@ -18,7 +20,14 @@ import { ErrorLine, NameField, NAME_MAX, useRememberedName } from './shared.tsx'
 import { Table } from './Table.tsx';
 import './screens.css';
 
-type Phase = { kind: 'checking' } | { kind: 'join' } | { kind: 'unreachable' } | { kind: 'member'; roomId: string };
+type Phase =
+  | { kind: 'checking' }
+  | { kind: 'join' }
+  | { kind: 'unreachable' }
+  | { kind: 'removed' }
+  | { kind: 'member'; roomId: string };
+
+export const REMOVED_TEXT = 'You were removed from this game after being away.';
 
 export function Room() {
   const code = (useParams<{ code: string }>().code ?? '').toUpperCase();
@@ -54,24 +63,16 @@ export function Room() {
       }
       if (cancelled) return;
       noteReachable();
-      setPhase(current ? { kind: 'member', roomId: current.roomId } : { kind: 'join' });
+      if (!current) setPhase({ kind: 'join' });
+      // My row has left a room whose game has started: joining again would only fail with wrong-status.
+      else if (current.left) setPhase(current.status === 'lobby' ? { kind: 'join' } : { kind: 'removed' });
+      else setPhase({ kind: 'member', roomId: current.roomId });
     })();
     return () => {
       cancelled = true;
       dropRetry();
     };
   }, [code, attempt]);
-
-  const roomId = phase.kind === 'member' ? phase.roomId : null;
-  useEffect(() => {
-    if (!roomId) return;
-    const stopBeat = startHeartbeat(roomId);
-    const stopLobby = subscribeLobby(roomId);
-    return () => {
-      stopBeat();
-      stopLobby();
-    };
-  }, [roomId]);
 
   const room = useSession((s) => s.room);
   const roomClosed = useSession((s) => s.roomClosed);
@@ -80,6 +81,25 @@ export function Room() {
   const leavingGame = useSession((s) => s.leavingGame);
   const reduced = usePrefersReducedMotion();
   const currentGame = room?.currentGameId ?? null;
+
+  // Removed from the game while the room is open: my row has left, or my view of the current game marks me
+  // removed. My own leave in flight does not count; that one goes Home when it settles.
+  const rowLeft = useSession((s) => s.players.some((p) => p.userId === s.user && p.left));
+  const viewRemoved =
+    view !== null && viewGame !== null && viewGame === currentGame && view.players.some((p) => p.id === view.me && p.removed);
+  const removed = (rowLeft || viewRemoved) && !leavingGame && room !== null && room.status !== 'lobby';
+
+  const roomId = phase.kind === 'member' ? phase.roomId : null;
+  useEffect(() => {
+    if (!roomId) return;
+    return subscribeLobby(roomId);
+  }, [roomId]);
+  // A removed player has no seat to keep alive, so the heartbeat stops.
+  const beating = roomId !== null && !removed;
+  useEffect(() => {
+    if (!beating || !roomId) return;
+    return startHeartbeat(roomId);
+  }, [beating, roomId]);
 
   // Games whose view I saw before it ended. A game that is already over when I first see it (a reload) goes
   // straight to the End screen; one I watched end shows the win rise first.
@@ -126,6 +146,7 @@ export function Room() {
       </main>
     );
   }
+  if (phase.kind === 'removed') return <Removed />;
   if (phase.kind === 'join') {
     return <JoinRoom code={code} onJoined={(id) => setPhase({ kind: 'member', roomId: id })} />;
   }
@@ -149,9 +170,22 @@ export function Room() {
       </main>
     );
   }
+  // No Table, so no game subscription and no timeout claims for a player who is out of the game.
+  if (removed) return <Removed />;
   if (room.status === 'lobby') return <Lobby />;
   if (showEnd) return <End onLeft={goHome} />;
   return <Table onWinDone={onWinDone} onLeft={goHome} />;
+}
+
+function Removed() {
+  return (
+    <main className="fl-page" data-testid="room-removed">
+      <p className="fl-center">{REMOVED_TEXT}</p>
+      <Link className="fl-btn" to="/" style={{ display: 'inline-flex', alignItems: 'center' }}>
+        Home
+      </Link>
+    </main>
+  );
 }
 
 function JoinRoom(props: { code: string; onJoined: (roomId: string) => void }) {

@@ -1,6 +1,7 @@
 // The room heartbeat: updates my room_players.last_seen now and every 20 seconds while a room is open. It
-// keeps running in a hidden tab (Presence shows who is online); call stop() when the room closes. Each beat
-// also tells the connection banner whether the server answered, so the banner clears on its own.
+// keeps running in a hidden tab (Presence shows who is online), but browsers slow timers there, so one beat
+// also goes out as soon as the tab is shown again. Call stop() when the room closes. Each beat also tells the
+// connection banner whether the server answered, so the banner clears on its own.
 import { noteReachable, noteResult, noteUnreachable } from './health.ts';
 import { supabase } from './supabase.ts';
 
@@ -31,5 +32,13 @@ export function startHeartbeat(roomId: string): () => void {
   };
   beat();
   const id = setInterval(beat, HEARTBEAT_MS);
-  return () => clearInterval(id);
+  const onVisible = () => {
+    if (document.visibilityState === 'visible') beat();
+  };
+  const doc = typeof document === 'undefined' ? null : document;
+  doc?.addEventListener('visibilitychange', onVisible);
+  return () => {
+    clearInterval(id);
+    doc?.removeEventListener('visibilitychange', onVisible);
+  };
 }

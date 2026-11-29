@@ -183,6 +183,53 @@ describe('callFunction feeds health', () => {
     expect(status()).toBe('ok');
   });
 
+  test('only { ok: false, error: string } is our envelope; another body with an error field is not', async () => {
+    const platform = new Response(JSON.stringify({ error: 'not-gone', message: 'relay' }), { status: 400 });
+    fake.invoke = async () => ({ data: null, error: new FunctionsHttpError(platform), response: platform });
+    expect(await callFunction('remove-player', { roomId: 'r', target: 'b' })).toEqual({ ok: false, error: 'bad-request', status: 400 });
+    const odd = new Response(JSON.stringify({ ok: false, error: 42 }), { status: 503 });
+    fake.invoke = async () => ({ data: null, error: new FunctionsHttpError(odd), response: odd });
+    expect(await callFunction('remove-player', { roomId: 'r', target: 'b' })).toEqual({ ok: false, error: 'server-error', status: 503 });
+    expect(status()).toBe('offline');
+    const ours = new Response(JSON.stringify({ ok: false, error: 'not-gone' }), { status: 400 });
+    fake.invoke = async () => ({ data: null, error: new FunctionsHttpError(ours), response: ours });
+    expect(await callFunction('remove-player', { roomId: 'r', target: 'b' })).toEqual({ ok: false, error: 'not-gone', status: 400 });
+    expect(status()).toBe('ok');
+  });
+
+  test('waits for a sign-in in progress before calling the function, so the call carries a user token', async () => {
+    let signedIn: (id: string) => void = () => {};
+    fake.signIn = () => new Promise((r) => (signedIn = r));
+    const invoke = vi.fn(async () => ({ data: { ok: true, data: { roomId: 'r' } }, error: null }));
+    fake.invoke = invoke;
+    const call = callFunction('create-room', { name: 'Ana' });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(invoke).not.toHaveBeenCalled();
+    signedIn('user-me');
+    expect(await call).toEqual({ ok: true, data: { roomId: 'r' } });
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  test('a sign-in that cannot reach the server gives offline; another sign-in failure gives server-error', async () => {
+    const invoke = vi.fn(async () => ({ data: { ok: true, data: null }, error: null }));
+    fake.invoke = invoke;
+    fake.signIn = async () => {
+      throw new TypeError('Failed to fetch');
+    };
+    expect(await callFunction('create-room', { name: 'Ana' })).toEqual(OFFLINE);
+    expect(status()).toBe('offline');
+    const retryable = Object.assign(new Error('Failed to fetch'), { name: 'AuthRetryableFetchError', status: 0 });
+    fake.signIn = async () => {
+      throw retryable;
+    };
+    expect(await callFunction('create-room', { name: 'Ana' })).toEqual(OFFLINE);
+    fake.signIn = async () => {
+      throw Object.assign(new Error('Anonymous sign-ins are disabled'), { name: 'AuthApiError', status: 422 });
+    };
+    expect(await callFunction('create-room', { name: 'Ana' })).toEqual({ ok: false, error: 'server-error', status: 0 });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   test('a bare platform 503 counts as unreachable', async () => {
     const response = new Response('upstream down', { status: 503 });
     fake.invoke = async () => ({ data: null, error: new FunctionsHttpError(response), response });
