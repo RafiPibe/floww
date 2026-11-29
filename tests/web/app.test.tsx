@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../src/App.tsx';
 import { typeColor, typeLabel } from '../../src/theme.ts';
 
 describe('App routes', () => {
+  afterEach(cleanup);
+
   it('renders Home at /', () => {
     render(
       <MemoryRouter initialEntries={['/']}>
@@ -14,13 +16,13 @@ describe('App routes', () => {
     expect(screen.getByTestId('home')).toBeInTheDocument();
   });
 
-  it('renders Lobby at /r/ABCDE with the room code', () => {
+  it('renders the room page at /r/ABCDE with the room code', async () => {
     render(
       <MemoryRouter initialEntries={['/r/ABCDE']}>
         <AppRoutes />
       </MemoryRouter>,
     );
-    expect(screen.getByTestId('lobby')).toHaveTextContent('ABCDE');
+    expect(await screen.findByTestId('room-join')).toHaveTextContent('ABCDE');
   });
 });
 
