@@ -323,6 +323,13 @@
   max-width: calc(var(--fl-rule-many-w) * 4 + 30px);
 }
 
+/* Tall desktop windows have room for three rows of New Rules before the area scrolls. */
+@media (min-height: 1000px) {
+  .fl-table[data-layout='desktop'] .fl-area__cards--scroll {
+    max-height: calc(var(--fl-rule-many-w) * 1.4 * 3 + 36px);
+  }
+}
+
 /* A crowded felt (four or more New Rules): less padding, so the Charter, New Rules, Goals and piles keep to
    one row. */
 .fl-felt--crowded {
