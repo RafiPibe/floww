@@ -3,8 +3,9 @@
 ## Run locally
 
 1. `npm install`
-2. Optional: copy `.env.example` to `.env.local` and fill in the two values (see "Environment variables").
-   Without it, the app uses the public defaults for the live Supabase project, listed in `docs/backend.md`.
+2. Required: copy `.env.example` to `.env.local` and fill in the two values (see "Environment variables").
+   The app has no built-in defaults. Without both values it shows "Supabase is not configured". The
+   values for the live project are in `docs/backend.md`.
 3. `npm run dev` starts the site on a local port. Vite prints the address.
 4. `npm test` runs the unit and component tests.
 5. `npm run layout` builds the app and checks each screen for layout problems in a browser.
@@ -30,7 +31,8 @@ The site is hosted on Vercel, on the free plan.
 - Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for both Production and Preview.
 - A push to `main` deploys to production. A push to any other branch gets a preview deploy with its own URL.
 - `vercel.json` sends every path to `/index.html`, so a link such as `/r/ABCDE` opens the app. Files that
-  exist in `dist`, such as `/assets/*`, are served as they are before the rewrite applies.
+  exist in `dist` are served as they are before the rewrite applies. Paths under `/assets/` are left out
+  of the rewrite, so a stale hashed file there (from an older build) returns 404 and not the app page.
 
 Site: (added after the first deploy)
 
@@ -39,9 +41,13 @@ Site: (added after the first deploy)
 Each card is drawn in code by default. A hand-drawn picture replaces the code drawing for one card, with no
 code change.
 
-- Put one file per card in `src/art`. Name it `<card-id>.png`, `<card-id>.svg` or `<card-id>.webp`.
-- The card id is the `id` of the card in the card data file. `src/cards/art.ts` matches files to ids by
-  file name.
+- Create the `src/art` folder first. It does not exist until the first picture is added.
+- Put one file per card in it. Name it `<card-id>.png`, `<card-id>.svg` or `<card-id>.webp`.
+- Card ids are defined in `supabase/functions/_shared/rules/cards/`: `keepers.ts`, `creepers.ts`,
+  `goals.ts`, `actions.ts`, `rules.ts` and `basic.ts`. Ids carry a prefix: `k-` for Keepers, `c-` for
+  Creepers, `g-` for Goals, `a-` for Actions, `r-` for New Rules. The Basic Rules card is `basic-rules`.
+  Example: the Sword Keeper is `src/art/k-sword.png`.
+- `src/cards/art.ts` matches files to ids by file name.
 - Art box: 600 x 450 px (4:3). Keep important parts inside the 30 px safe area. A transparent background
   is allowed.
 - `docs/art-template.svg` and `docs/art-template.png` show the art box, the safe area and a sample card
