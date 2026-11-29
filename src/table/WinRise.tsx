@@ -2,7 +2,7 @@
 // onDone tells the table that the End screen may take over. Under reduced motion the cards only fade in and
 // onDone comes after a short pause.
 import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
-import { animate, motion, useMotionValue } from 'framer-motion';
+import { animate, m, useMotionValue } from 'framer-motion';
 import { Card } from '../cards/Card.tsx';
 import { CARDS } from '../../supabase/functions/_shared/rules/cards/index.ts';
 import type { CardId, PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
@@ -50,14 +50,14 @@ function RiseCard({ id, index, wheel }: { id: CardId; index: number; wheel: bool
 
   const isGoal = CARDS[id]?.type === 'goal';
   return (
-    <motion.div
+    <m.div
       ref={ref}
       className={['fl-rise__card', isGoal && 'fl-rise__card--goal'].filter(Boolean).join(' ')}
       data-motion={reduced ? 'fade' : 'move'}
       style={reduced ? { opacity } : { x, y, scale, opacity }}
     >
       <Card id={id} size="hand" wheel={wheel} style={{ '--w': isGoal ? 'var(--fl-rise-goal-w)' : 'var(--fl-rise-w)' } as CSSProperties} />
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -76,7 +76,7 @@ export function WinRise({ view, wheel, onDone }: { view: PlayerView; wheel: bool
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <motion.div
+    <m.div
       className="fl-rise"
       data-testid="win-rise"
       initial={{ opacity: 0 }}
@@ -89,6 +89,6 @@ export function WinRise({ view, wheel, onDone }: { view: PlayerView; wheel: bool
           <RiseCard key={id} id={id} index={i} wheel={wheel} />
         ))}
       </div>
-    </motion.div>
+    </m.div>
   );
 }

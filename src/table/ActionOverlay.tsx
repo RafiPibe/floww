@@ -3,12 +3,13 @@
 // Action that resolves at once (no prompt) is in the discard pile in the very next view, so the overlay also
 // opens for a played Action that lands straight on the pile, and holds it for a moment. The overlay never
 // takes input and sits below prompts, the waiting banner, the notice and the zoom; the view stays the truth.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { AnimatePresence, animate, motion, useMotionValue, type Variants } from 'framer-motion';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
+import { AnimatePresence, animate, m, useMotionValue, type Variants } from 'framer-motion';
 import { Card } from '../cards/Card.tsx';
 import { CARDS } from '../../supabase/functions/_shared/rules/cards/index.ts';
 import type { CardId, PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
 import { play } from '../sound/sound.ts';
+import { isLiveStep } from './liveStep.ts';
 import { FADE_S, MOVE_S, offsetBetween, overlayMotion, takeLastRect, useTableMotion } from './motion.tsx';
 
 /** How long the overlay stays at least, once opened, after the Action has left the resolving list. */
@@ -21,20 +22,48 @@ export interface ShownAction {
   player: string;
   openedAt: number;
   key: string;
+  /** Changes only when a new Action comes on top; the bell and the announcement follow it. */
+  ringKey: string;
+  /** What screen readers hear for the newest Action. */
+  announce: string;
+  /** True when the newest Action came with a view that jumped versions (a reconnect): no bell then. */
+  quiet: boolean;
+}
+
+/** True when list is the start of other (a nested Action finished and left the top). */
+function isPrefix(list: CardId[], other: CardId[]): boolean {
+  return list.length <= other.length && list.every((id, i) => other[i] === id);
 }
 
 /**
  * What the overlay shows for a new view, given the previous view and what it showed. Resolving Actions are
  * shown as they are; a played Action that went straight to the discard pile opens it too; an ended game
- * closes it. Otherwise it keeps what it showed until its hold time has passed.
+ * closes it. Otherwise it keeps what it showed until its hold time has passed. When a nested Action
+ * finishes, the list shrinks: the open time, the bell and the announcement stay as they were.
  */
 export function nextShown(prev: PlayerView | null, view: PlayerView, shown: ShownAction | null, now: number): ShownAction | null {
   if (view.ended) return null;
   const player = view.players.find((p) => p.id === view.turn.player)?.name ?? 'Someone';
+  const quiet = prev !== null && !isLiveStep(prev, view);
+  const fresh = (top: CardId, key: string): ShownAction => ({
+    cards: view.resolving.length > 0 ? [...view.resolving] : [top],
+    player,
+    openedAt: now,
+    key,
+    ringKey: `${top}@${view.version}`,
+    announce: `${player} plays an Action: ${CARDS[top]?.name ?? top}`,
+    quiet,
+  });
   if (view.resolving.length > 0) {
     const key = view.resolving.join(',');
     if (shown && shown.key === key) return shown;
-    return { cards: [...view.resolving], player, openedAt: now, key };
+    const top = view.resolving[view.resolving.length - 1]!;
+    if (shown && shown.cards.includes(top)) {
+      // The top card was already shown: no new bell or announcement.
+      const openedAt = isPrefix(view.resolving, shown.cards) ? shown.openedAt : now;
+      return { ...shown, cards: [...view.resolving], key, openedAt };
+    }
+    return fresh(top, key);
   }
   if (prev) {
     const top = view.discard[view.discard.length - 1];
@@ -45,7 +74,7 @@ export function nextShown(prev: PlayerView | null, view: PlayerView, shown: Show
       !prev.resolving.includes(top) &&
       view.turn.player === prev.turn.player &&
       view.turn.plays > prev.turn.plays;
-    if (playedNow) return { cards: [top], player, openedAt: now, key: `${top}@${view.version}` };
+    if (playedNow) return fresh(top, `${top}@${view.version}`);
   }
   return shown;
 }
@@ -54,10 +83,19 @@ export function nextShown(prev: PlayerView | null, view: PlayerView, shown: Show
  * The big card. A card I just played flies here from the place it left in my hand; a card from a hidden hand
  * grows in. On close it flies to the discard pile. Under reduced motion it only fades.
  */
-function MainCard({ id, wheel }: { id: CardId; wheel: boolean }) {
+function MainCard({ id, wheel, ref: outer }: { id: CardId; wheel: boolean; ref?: Ref<HTMLDivElement> }) {
   const { reduced } = useTableMotion();
-  const ref = useRef<HTMLDivElement>(null);
-  const m = overlayMotion(reduced);
+  const ref = useRef<HTMLDivElement | null>(null);
+  // AnimatePresence in popLayout mode passes its own ref; both see the element.
+  const setRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      ref.current = el;
+      if (typeof outer === 'function') outer(el);
+      else if (outer) outer.current = el;
+    },
+    [outer],
+  );
+  const om = overlayMotion(reduced);
   const x = useMotionValue(0);
   const y = useMotionValue(0);
   const scale = useMotionValue(1);
@@ -80,7 +118,7 @@ function MainCard({ id, wheel }: { id: CardId; wheel: boolean }) {
     } else {
       scale.set(0.7);
     }
-    const t = m.transition;
+    const t = om.transition;
     const anims = [animate(x, 0, t), animate(y, 0, t), animate(scale, 1, t), animate(opacity, 1, { duration: FADE_S })];
     return () => anims.forEach((a) => a.stop());
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -95,8 +133,8 @@ function MainCard({ id, wheel }: { id: CardId; wheel: boolean }) {
     },
   };
   return (
-    <motion.div
-      ref={ref}
+    <m.div
+      ref={setRef}
       className="fl-action__main"
       data-testid="action-main"
       data-motion={reduced ? 'fade' : 'move'}
@@ -105,7 +143,7 @@ function MainCard({ id, wheel }: { id: CardId; wheel: boolean }) {
       variants={variants}
     >
       <Card id={id} size="large" wheel={wheel} style={{ '--w': 'var(--fl-action-w)' } as CSSProperties} />
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -132,11 +170,16 @@ export function ActionOverlay({ view, wheel }: { view: PlayerView; wheel: boolea
     return () => clearTimeout(timer);
   }, [shown, resolvingNow]);
 
-  // The bell, once per newly shown Action.
-  const key = shown?.key;
+  // The bell, once per new Action on top. What was showing when the table mounted (a rejoin in the middle
+  // of an Action) has already rung for the others, so it stays silent here.
+  const rung = useRef(state.shown?.ringKey ?? null);
+  const ringKey = shown?.ringKey ?? null;
+  const quiet = shown?.quiet ?? false;
   useEffect(() => {
-    if (key) play('action');
-  }, [key]);
+    if (!ringKey || ringKey === rung.current) return;
+    rung.current = ringKey;
+    if (!quiet) play('action');
+  }, [ringKey, quiet]);
 
   const main = shown ? shown.cards[shown.cards.length - 1]! : null;
   const behind = shown ? shown.cards.slice(0, -1) : [];
@@ -146,12 +189,12 @@ export function ActionOverlay({ view, wheel }: { view: PlayerView; wheel: boolea
     <>
       {/* Screen readers hear the Action, since the overlay itself is decoration. */}
       <div className="fl-sr-only" aria-live="polite">
-        {shown && main ? `${shown.player} plays an Action: ${CARDS[main]?.name ?? main}` : ''}
+        {shown?.announce ?? ''}
       </div>
       {/* An ended game drops the overlay at once; the win sequence takes the centre. */}
       {!view.ended && <AnimatePresence>
         {shown && main && (
-          <motion.div
+          <m.div
             key="action"
             className="fl-action"
             data-testid="action-overlay"
@@ -165,7 +208,7 @@ export function ActionOverlay({ view, wheel }: { view: PlayerView; wheel: boolea
               <p className="fl-action__title">{shown.player} plays an Action</p>
               <div className="fl-action__cards">
                 {behind.map((id, i) => (
-                  <motion.div
+                  <m.div
                     key={id}
                     className="fl-action__behind"
                     data-testid="action-behind"
@@ -176,9 +219,13 @@ export function ActionOverlay({ view, wheel }: { view: PlayerView; wheel: boolea
                     transition={fade}
                   >
                     <Card id={id} size="hand" wheel={wheel} />
-                  </motion.div>
+                  </m.div>
                 ))}
-                <MainCard key={main} id={main} wheel={wheel} />
+                {/* A nested Action that finishes leaves the top and flies to the pile on its own; propagate
+                    lets the big card fly there too when the whole overlay closes. */}
+                <AnimatePresence mode="popLayout" propagate>
+                  <MainCard key={main} id={main} wheel={wheel} />
+                </AnimatePresence>
               </div>
             </div>
             <div className="fl-action__hint">
@@ -190,7 +237,7 @@ export function ActionOverlay({ view, wheel }: { view: PlayerView; wheel: boolea
                 When it is done, the card goes to the <strong>Discard</strong> pile.
               </span>
             </div>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>}
     </>

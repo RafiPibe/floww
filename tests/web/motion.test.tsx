@@ -26,7 +26,8 @@ vi.mock('../../src/lib/realtime.ts', () => ({
 import { readFileSync } from 'node:fs';
 import { Table } from '../../src/screens/Table.tsx';
 import { sessionStore } from '../../src/state/session.ts';
-import { ACTION_HOLD_MS } from '../../src/table/ActionOverlay.tsx';
+import { ACTION_HOLD_MS, nextShown } from '../../src/table/ActionOverlay.tsx';
+import { isLiveStep, MAX_LIVE_STEP } from '../../src/table/liveStep.ts';
 import { cardMotion, overlayMotion } from '../../src/table/motion.tsx';
 import * as sound from '../../src/sound/sound.ts';
 import type { PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
@@ -221,6 +222,60 @@ describe('Action overlay', () => {
   });
 });
 
+describe('Nested Actions', () => {
+  const bells = () => firstNotes().filter((f) => f === sound.SOUNDS.action[0]!.f).length;
+  const live = () => document.querySelector('.fl-sr-only[aria-live]')?.textContent ?? '';
+
+  it('rings and announces once per new Action, not when a nested one finishes, and the finished one leaves', async () => {
+    sound.unlockAudio();
+    const base = bensTurn();
+    seed(base);
+    render(<Table />);
+    update(bensTurn({ resolving: ['a-pillage'], version: base.version + 1 }));
+    expect(bells()).toBe(1);
+    expect(live()).toBe('Ben plays an Action: Pillage');
+    update(bensTurn({ resolving: ['a-pillage', 'a-fair-trade'], version: base.version + 2 }));
+    expect(bells()).toBe(2);
+    expect(live()).toBe('Ben plays an Action: Fair Trade');
+
+    // Fair Trade is done; Pillage is still resolving.
+    update(bensTurn({ resolving: ['a-pillage'], discard: [...base.discard, 'a-fair-trade'], version: base.version + 3 }));
+    expect(bells()).toBe(2);
+    expect(live()).toBe('Ben plays an Action: Fair Trade');
+    await waitFor(() => {
+      const mains = screen.getAllByTestId('action-main');
+      expect(mains).toHaveLength(1);
+      expect(within(mains[0]!).getByText('Pillage')).toBeInTheDocument();
+    }, { timeout: 2000 });
+    expect(screen.queryAllByTestId('action-behind')).toHaveLength(0);
+  });
+
+  it('keeps the open time, bell and announcement when the list shrinks', () => {
+    const base = bensTurn();
+    const two = bensTurn({ resolving: ['a-pillage', 'a-fair-trade'], version: base.version + 1 });
+    const opened = nextShown(base, two, null, 1000)!;
+    const one = bensTurn({ resolving: ['a-pillage'], version: base.version + 2 });
+    const after = nextShown(two, one, opened, 9000)!;
+    expect(after.cards).toEqual(['a-pillage']);
+    expect(after.openedAt).toBe(1000);
+    expect(after.ringKey).toBe(opened.ringKey);
+    expect(after.announce).toBe(opened.announce);
+    // A new Action on top is a new ring.
+    const again = nextShown(one, bensTurn({ resolving: ['a-pillage', 'a-lucky-find'], version: base.version + 3 }), after, 9500)!;
+    expect(again.ringKey).not.toBe(opened.ringKey);
+    expect(again.openedAt).toBe(9500);
+  });
+
+  it('does not ring for an Action already resolving when the table opens', async () => {
+    sound.unlockAudio();
+    seed(bensTurn({ resolving: ['a-fair-trade'] }));
+    render(<Table />);
+    expect(screen.getByTestId('action-overlay')).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(bells()).toBe(0);
+  });
+});
+
 describe('Reduced motion', () => {
   it('uses movement by default', () => {
     mockReducedMotion(false);
@@ -364,7 +419,40 @@ describe('Sound', () => {
     sound.unlockAudio();
     seed(bensTurn());
     render(<Table />);
-    update(bensTurn({ winner: 'ben', ended: 'win', version: 50 }));
+    update(bensTurn({ winner: 'ben', ended: 'win', version: bensTurn().version + 1 }));
     expect(played('win')).toBe(true);
+  });
+
+  it('keeps the draw sound when another view comes within the delay after my turn starts', async () => {
+    sound.unlockAudio();
+    const theirs = bensTurn({ hand: ['k-bread', 'k-lute'] });
+    seed(theirs);
+    render(<Table />);
+    const mine = midView({ hand: ['k-bread', 'k-lute', 'a-fair-trade'], version: theirs.version + 1 });
+    update(mine);
+    update(midView({ ...mine, version: mine.version + 1, deckCount: 60 }));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(played('turn')).toBe(true);
+    expect(played('draw')).toBe(true);
+  });
+
+  it('stays silent for a view that jumps versions, as after a reconnect', async () => {
+    sound.unlockAudio();
+    const theirs = bensTurn({ hand: ['k-bread', 'k-lute'] });
+    seed(theirs);
+    render(<Table />);
+    // Away for a while: my turn has started and I drew, and someone else is resolving an Action.
+    update(midView({ hand: ['k-bread', 'k-lute', 'a-fair-trade'], resolving: ['a-pillage'], version: theirs.version + 12 }));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.getByTestId('action-overlay')).toBeInTheDocument();
+    expect(firstNotes()).toHaveLength(0);
+  });
+
+  it('isLiveStep allows steps of 1 to MAX_LIVE_STEP only', () => {
+    const v = midView();
+    expect(isLiveStep(v, { ...v, version: v.version + 1 })).toBe(true);
+    expect(isLiveStep(v, { ...v, version: v.version + MAX_LIVE_STEP })).toBe(true);
+    expect(isLiveStep(v, { ...v, version: v.version + MAX_LIVE_STEP + 1 })).toBe(false);
+    expect(isLiveStep(v, v)).toBe(false);
   });
 });

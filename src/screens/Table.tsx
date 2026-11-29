@@ -3,7 +3,7 @@
 // play-move with the version of the view it shows. The server decides everything; this screen only shows
 // the view and its hints.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MotionConfig } from 'framer-motion';
+import { LazyMotion, MotionConfig } from 'framer-motion';
 import { callFunction, errorMessage } from '../lib/api.ts';
 import { reloadGame, subscribeGame } from '../lib/realtime.ts';
 import { sessionStore, useSession } from '../state/session.ts';
@@ -16,7 +16,8 @@ import { GameLog } from '../table/GameLog.tsx';
 import { Hand } from '../table/Hand.tsx';
 import { InPlay } from '../table/InPlay.tsx';
 import { MuteButton } from '../table/MuteButton.tsx';
-import { arrivals, TableMotionProvider, usePrefersReducedMotion, type Origin } from '../table/motion.tsx';
+import { isLiveStep } from '../table/liveStep.ts';
+import { arrivals, loadMotionFeatures, TableMotionProvider, usePrefersReducedMotion, type Origin } from '../table/motion.tsx';
 import { Opponents, useRemovable } from '../table/Opponents.tsx';
 import { PromptModal } from '../table/PromptModal.tsx';
 import { StatusBar } from '../table/StatusBar.tsx';
@@ -39,14 +40,20 @@ const DRAW_AFTER_TURN_MS = 180;
 
 /**
  * Table sounds from view changes: 'turn' when my turn starts, 'draw' when my hand grows at the start of my
- * turn, and 'win' when someone wins. 'play' and 'action' are played where those happen.
+ * turn, and 'win' when someone wins. 'play' and 'action' are played where those happen. A view that jumps
+ * more than MAX_LIVE_STEP versions (a reconnect or reload) updates the table without a sound.
  */
 function useTableSounds(view: PlayerView | null) {
   const prev = useRef<PlayerView | null>(null);
+  // The draw sound that follows the turn sound. A newer view does not cancel it; only leaving the table does.
+  const drawTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (drawTimer.current) clearTimeout(drawTimer.current);
+  }, []);
   useEffect(() => {
     const p = prev.current;
     prev.current = view;
-    if (!p || !view) return;
+    if (!p || !view || !isLiveStep(p, view)) return;
     if (view.winner && !p.winner) {
       playSound('win');
       return;
@@ -58,8 +65,11 @@ function useTableSounds(view: PlayerView | null) {
     const drew = mine && view.hand.length > p.hand.length && (started || (view.turn.plays === 0 && p.turn.plays === 0));
     if (!drew) return;
     if (!started) return playSound('draw');
-    const timer = setTimeout(() => playSound('draw'), DRAW_AFTER_TURN_MS);
-    return () => clearTimeout(timer);
+    if (drawTimer.current) clearTimeout(drawTimer.current);
+    drawTimer.current = setTimeout(() => {
+      drawTimer.current = null;
+      playSound('draw');
+    }, DRAW_AFTER_TURN_MS);
   }, [view]);
 }
 
@@ -260,6 +270,7 @@ export function Table({ onWinDone }: TableProps = {}) {
 
   return (
     <TableMotionProvider value={motionValue}>
+    <LazyMotion features={loadMotionFeatures} strict>
     <MotionConfig reducedMotion={reduced ? 'always' : 'never'}>
     <main className="fl-table" data-testid="table" data-win={won ? (winDone ? 'done' : 'rising') : undefined}>
       <header className="fl-table__header">
@@ -341,6 +352,7 @@ export function Table({ onWinDone }: TableProps = {}) {
       )}
     </main>
     </MotionConfig>
+    </LazyMotion>
     </TableMotionProvider>
   );
 }

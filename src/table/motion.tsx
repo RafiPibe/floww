@@ -4,7 +4,7 @@
 // from a hidden place (the deck, or another player's hand) flies in from the deck or from that player's
 // badge. With prefers-reduced-motion the cards only fade.
 import { createContext, useContext, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
-import { animate, motion, useMotionValue, type TargetAndTransition, type Transition } from 'framer-motion';
+import { animate, m, useMotionValue, type FeatureBundle, type TargetAndTransition, type Transition } from 'framer-motion';
 import type { CardId, PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
 
 /** Durations in seconds; short so the table never feels slow. */
@@ -13,6 +13,12 @@ export const FADE_S = 0.25;
 const EASE: Transition['ease'] = [0.22, 0.8, 0.3, 1];
 
 const QUERY = '(prefers-reduced-motion: reduce)';
+
+/**
+ * The motion features (animation, exit, layout and layoutId), loaded in their own chunk so the first load
+ * stays small. The table uses m.* components inside LazyMotion, which start working once this resolves.
+ */
+export const loadMotionFeatures = (): Promise<FeatureBundle> => import('./motionFeatures.ts').then((r) => r.default);
 
 function reducedNow(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(QUERY).matches;
@@ -178,7 +184,7 @@ export function Movable({ id, children, className, shared = true, arrive = true 
 
   const { layoutId, transition } = cardMotion(reduced, shared ? id : undefined);
   return (
-    <motion.div
+    <m.div
       ref={ref}
       className={['fl-move', className].filter(Boolean).join(' ')}
       data-card-id={id}
@@ -188,6 +194,6 @@ export function Movable({ id, children, className, shared = true, arrive = true 
       style={reduced ? { opacity } : { x, y, opacity }}
     >
       {children}
-    </motion.div>
+    </m.div>
   );
 }
