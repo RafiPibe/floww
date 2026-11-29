@@ -11,7 +11,7 @@ vi.mock('../../src/cards/art.ts', () => ({
 import { FACES, wheelFace } from '../../src/cards/faces.ts';
 import { ICONS } from '../../src/cards/icons.ts';
 import { Card, CardBack } from '../../src/cards/Card.tsx';
-import { typeColor, typeTextColor } from '../../src/theme.ts';
+import { typeColor, typeTextColor, typeWordColor } from '../../src/theme.ts';
 
 beforeEach(() => {
   artState.urls = {};
@@ -123,8 +123,9 @@ describe('Card component', () => {
   test('a goal shows its needed cards joined by a plus and colored by type', () => {
     render(<Card id="g-slay-the-dragon" size="small" />);
     expect(screen.getByText('Goal')).toBeInTheDocument();
-    expect(screen.getByText('Sword')).toHaveStyle({ color: typeTextColor('keeper') });
-    expect(screen.getByText('Dragon')).toHaveStyle({ color: typeTextColor('creeper') });
+    expect(screen.getByText('Sword')).toHaveStyle({ color: typeWordColor('keeper') });
+    // Creeper words use the brighter word purple, so they do not look like ink.
+    expect(screen.getByText('Dragon')).toHaveStyle({ color: typeWordColor('creeper') });
     const art = screen.getByTestId('card-art');
     expect(art.querySelectorAll('svg')).toHaveLength(2);
     expect(within(art).getByText('+')).toBeInTheDocument();
@@ -178,7 +179,7 @@ describe('Card component', () => {
     const text = screen.getByText(/Turn start/).parentElement!;
     expect(text.className).toContain('fl-card__text');
     expect(text.className).not.toContain('fl-card__text--flavour');
-    expect(screen.getByText('Creeper', { selector: '.fl-card__word' })).toHaveStyle({ color: typeTextColor('creeper') });
+    expect(screen.getByText('Creeper', { selector: '.fl-card__word' })).toHaveStyle({ color: typeWordColor('creeper') });
   });
 
   test('chips show the type word and carry it in their accessible name', () => {

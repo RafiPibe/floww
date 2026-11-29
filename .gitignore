@@ -5,3 +5,5 @@ dist
 !.env.example
 .superpowers/
 supabase/.temp/
+dist-fixtures
+test-results

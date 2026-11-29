@@ -43,12 +43,15 @@ export interface OpponentsProps {
   /** Players whose removal is being sent. */
   removing?: Set<string>;
   onRemove?: (id: string) => void;
+  /** Names and counts only, without the chips: the collapsed strip on tablets and phones. */
+  compact?: boolean;
+  id?: string;
 }
 
-export function Opponents({ view, online, wheel, onZoom, removable, removing, onRemove }: OpponentsProps) {
+export function Opponents({ view, online, wheel, onZoom, removable, removing, onRemove, compact = false, id }: OpponentsProps) {
   const others = view.players.filter((p) => p.id !== view.me);
   return (
-    <section className="fl-opponents" aria-label="Other players">
+    <section id={id} className={['fl-opponents', compact && 'fl-opponents--compact'].filter(Boolean).join(' ')} aria-label="Other players" data-count={others.length}>
       {others.map((p) => {
         const theirTurn = view.turn.player === p.id && !view.ended;
         const count = `${p.handCount} ${p.handCount === 1 ? 'card' : 'cards'}`;
@@ -69,6 +72,7 @@ export function Opponents({ view, online, wheel, onZoom, removable, removing, on
               <div className="fl-opponent__line">
                 <span className="fl-opponent__name">{p.name}</span>
                 <span className="fl-opponent__count">{count}</span>
+                {compact && p.inPlay.length > 0 && <span className="fl-opponent__count">{p.inPlay.length} in play</span>}
                 {state && <span className="fl-opponent__state">{state === 'their turn' ? 'Playing' : state === 'away' ? 'Away' : 'Left'}</span>}
                 {onRemove && removable?.has(p.id) && (
                   <button
@@ -83,13 +87,15 @@ export function Opponents({ view, online, wheel, onZoom, removable, removing, on
                   </button>
                 )}
               </div>
-              <div className="fl-chips">
-                {p.inPlay.map((id) => (
-                  <Movable key={id} id={id}>
-                    <Card id={id} size="chip" wheel={wheel} onActivate={() => onZoom(id, 'table')} />
-                  </Movable>
-                ))}
-              </div>
+              {!compact && (
+                <div className="fl-chips">
+                  {p.inPlay.map((id) => (
+                    <Movable key={id} id={id}>
+                      <Card id={id} size="chip" wheel={wheel} onActivate={() => onZoom(id, 'table')} />
+                    </Movable>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         );

@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode,
 import { Card } from '../cards/Card.tsx';
 import { CARDS } from '../../supabase/functions/_shared/rules/cards/index.ts';
 import type { CardId, CardType, PlayerView, PromptView } from '../../supabase/functions/_shared/rules/types.ts';
-import { typeLabel, typeTextColor } from '../theme.ts';
+import { typeLabel, typeWordColor } from '../theme.ts';
 import { PromptCountdown } from './Timer.tsx';
 import type { OpenZoom } from './types.ts';
 
@@ -38,7 +38,7 @@ function canFocus(el: HTMLElement | null): el is HTMLElement {
 /** A card type word or card name in its type color; the word itself is always there. */
 function Word({ type, children }: { type: CardType; children: ReactNode }) {
   return (
-    <span className="fl-word" data-type={type} style={{ color: typeTextColor(type) }}>
+    <span className="fl-word" data-type={type} style={{ color: typeWordColor(type) }}>
       {children}
     </span>
   );
@@ -255,12 +255,13 @@ export function PromptModal({ prompt, view, wheel, busy, suspended, onAnswer, on
               {prompt.max > 1 ? order + 1 : '✓'}
             </span>
           )}
-          {givenTo >= 0 && (
-            <span className="fl-prompt__to" aria-hidden="true">
-              To {nameOf(targets[givenTo]!)}
-            </span>
-          )}
         </button>
+        {/* Below the card, not over it, so the card's own text stays readable. */}
+        {givenTo >= 0 && (
+          <span className="fl-prompt__to" aria-hidden="true">
+            To {nameOf(targets[givenTo]!)}
+          </span>
+        )}
         {def && (
           <button type="button" className="fl-prompt__read" aria-label={`Read ${name}`} onClick={() => onZoom(id, 'table')}>
             Read

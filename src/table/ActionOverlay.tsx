@@ -147,7 +147,16 @@ function MainCard({ id, wheel, ref: outer }: { id: CardId; wheel: boolean; ref?:
   );
 }
 
-export function ActionOverlay({ view, wheel }: { view: PlayerView; wheel: boolean }) {
+export interface ActionOverlayProps {
+  view: PlayerView;
+  wheel: boolean;
+  /** Called with "Ben plays an Action: Pillage" once per new Action on top; the table's live region reads it. */
+  onAnnounce?: (text: string) => void;
+  /** Called when the overlay opens or closes, so the table can mark itself (the waiting banner moves then). */
+  onOpenChange?: (open: boolean) => void;
+}
+
+export function ActionOverlay({ view, wheel, onAnnounce, onOpenChange }: ActionOverlayProps) {
   const { reduced } = useTableMotion();
   const [state, setState] = useState<{ view: PlayerView | null; shown: ShownAction | null }>(() => ({
     view,
@@ -173,13 +182,25 @@ export function ActionOverlay({ view, wheel }: { view: PlayerView; wheel: boolea
   // The bell, once per new Action on top. What was showing when the table mounted (a rejoin in the middle
   // of an Action) has already rung for the others, so it stays silent here.
   const rung = useRef(state.shown?.ringKey ?? null);
+  // The announcement follows the same key, so a rejoin in the middle of an Action says nothing either.
   const ringKey = shown?.ringKey ?? null;
   const quiet = shown?.quiet ?? false;
+  const announce = shown?.announce ?? '';
+  const announceRef = useRef(onAnnounce);
+  announceRef.current = onAnnounce;
   useEffect(() => {
     if (!ringKey || ringKey === rung.current) return;
     rung.current = ringKey;
     if (!quiet) play('action');
-  }, [ringKey, quiet]);
+    announceRef.current?.(announce);
+  }, [ringKey, quiet]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const open = shown !== null && !view.ended;
+  const openRef = useRef(onOpenChange);
+  openRef.current = onOpenChange;
+  useEffect(() => {
+    openRef.current?.(open);
+  }, [open]);
 
   const main = shown ? shown.cards[shown.cards.length - 1]! : null;
   const behind = shown ? shown.cards.slice(0, -1) : [];
@@ -187,10 +208,7 @@ export function ActionOverlay({ view, wheel }: { view: PlayerView; wheel: boolea
 
   return (
     <>
-      {/* Screen readers hear the Action, since the overlay itself is decoration. */}
-      <div className="fl-sr-only" aria-live="polite">
-        {shown?.announce ?? ''}
-      </div>
+      {/* Screen readers hear the Action through onAnnounce and the table's live region; this is decoration. */}
       {/* An ended game drops the overlay at once; the win sequence takes the centre. */}
       {!view.ended && <AnimatePresence>
         {shown && main && (

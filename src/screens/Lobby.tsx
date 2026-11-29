@@ -72,6 +72,7 @@ export function Lobby() {
 
   return (
     <main className="fl-page" data-testid="lobby">
+      <h1 className="fl-title fl-lobby__title">Waiting room</h1>
       <div className="fl-panel">
         <div className="fl-code-line">
           <div>
@@ -106,20 +107,15 @@ export function Lobby() {
                       {'♛'}
                     </span>
                   )}
-                  <span
-                    className={isOnline ? 'fl-dot fl-on' : 'fl-dot'}
-                    role="img"
-                    aria-label={isOnline ? 'Online' : 'Offline'}
-                  >
-                    {isOnline ? 'Online' : 'Offline'}
-                  </span>
+                  {/* The word is the label; the dot before it only repeats it. */}
+                  <span className={isOnline ? 'fl-dot fl-on' : 'fl-dot'}>{isOnline ? 'Online' : 'Offline'}</span>
                 </li>
               );
             })}
         </ul>
 
         {mayStart ? (
-          <fieldset className="fl-timer" role="radiogroup" aria-label="Turn timer">
+          <fieldset className="fl-timer-pick" role="radiogroup" aria-label="Turn timer">
             <legend>Turn timer</legend>
             {TIMER_CHOICES.map((c) => (
               <label key={c.label} className="fl-choice">

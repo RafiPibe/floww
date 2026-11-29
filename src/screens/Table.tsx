@@ -2,14 +2,20 @@
 // my hand and the game log. It joins the game's realtime topic while it is shown and sends moves to
 // play-move with the version of the view it shows. The server decides everything; this screen only shows
 // the view and its hints.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+//
+// The layout follows the screen (data-layout, from src/lib/media.ts): on desktops everything is open as in
+// the mockup; on tablets the other players and the log sit in strips that open and close; on phones the
+// strips start closed and the log opens from a Log button in the header.
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { LazyMotion, MotionConfig } from 'framer-motion';
 import { callFunction, errorMessage } from '../lib/api.ts';
+import { useLayout } from '../lib/media.ts';
 import { reloadGame, subscribeGame } from '../lib/realtime.ts';
 import { sessionStore, useSession } from '../state/session.ts';
 import type { CardId, Move, PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
 import { installAudioUnlock, play as playSound } from '../sound/sound.ts';
 import { ActionOverlay } from '../table/ActionOverlay.tsx';
+import { useAnnouncer } from '../table/announcer.ts';
 import { CardZoom } from '../table/CardZoom.tsx';
 import { Felt } from '../table/Felt.tsx';
 import { GameLog } from '../table/GameLog.tsx';
@@ -85,6 +91,15 @@ export interface TableProps {
 export const LEAVE_TITLE = 'Leave the game?';
 export const LEAVE_BODY = 'You will be removed from this game.';
 
+/** The open or closed mark on a strip's button. */
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg className="fl-strip__chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" style={open ? { transform: 'rotate(90deg)' } : undefined}>
+      <path d="M9 5l7 7-7 7" />
+    </svg>
+  );
+}
+
 export function Table({ onWinDone, onLeft }: TableProps = {}) {
   const room = useSession((s) => s.room);
   const gameId = room?.currentGameId ?? null;
@@ -92,6 +107,45 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
   const log = useSession((s) => s.log);
   const notice = useSession((s) => s.notice);
   const online = useSession((s) => s.online);
+  const layout = useLayout();
+
+  // The one polite live region: "Your turn", the newest log line and a played Action.
+  const [said, say] = useAnnouncer(view, log);
+
+  // Strips and the log button. The other players start open on tablets with up to three of them, and closed
+  // on phones and on a crowded tablet table; null means that default.
+  const [othersChoice, setOthersOpen] = useState<boolean | null>(null);
+  const othersCount = view ? view.players.length - 1 : 0;
+  const othersOpen = othersChoice ?? (layout === 'tablet' && othersCount < 4);
+  const [logOpen, setLogOpen] = useState(false);
+  const othersId = useId();
+  const logId = useId();
+  const logButton = useRef<HTMLButtonElement>(null);
+  const logPanel = useRef<HTMLDivElement>(null);
+  const closeLog = useCallback(() => {
+    setLogOpen(false);
+    logButton.current?.focus();
+  }, []);
+  // The phone's log panel takes the focus when it opens, and Escape inside it (or on its button) closes it.
+  const phoneLog = layout === 'phone' && logOpen;
+  useEffect(() => {
+    if (!phoneLog) return;
+    logPanel.current?.querySelector<HTMLElement>('.fl-log')?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const at = document.activeElement;
+      if (logPanel.current?.contains(at) || at === logButton.current) {
+        e.preventDefault();
+        closeLog();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [phoneLog, closeLog]);
+
+  // Set while the Action overlay is up; the waiting banner moves to the bottom of the screen then. It is the
+  // fallback for browsers without :has().
+  const [actionOpen, setActionOpen] = useState(false);
 
   // Motion: the cards that came from a hidden place in this view, worked out while rendering so they fly in
   // in the same commit as the view. The view stays the truth; motion only decorates it.
@@ -305,7 +359,12 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
     <TableMotionProvider value={motionValue}>
     <LazyMotion features={loadMotionFeatures} strict>
     <MotionConfig reducedMotion={reduced ? 'always' : 'never'}>
-    <main className="fl-table" data-testid="table" data-win={won ? (winDone ? 'done' : 'rising') : undefined}>
+    <main
+      className={['fl-table', actionOpen && 'fl-table--action'].filter(Boolean).join(' ')}
+      data-testid="table"
+      data-layout={layout}
+      data-win={won ? (winDone ? 'done' : 'rising') : undefined}
+    >
       <header className="fl-table__header">
         <div className="fl-table__brand">
           <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#E6C45A" strokeWidth="1.6" aria-hidden="true">
@@ -318,6 +377,18 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
         <div className="fl-table__tools" data-slot="timer">
           <Timer view={view} />
           <MuteButton />
+          {layout === 'phone' && (
+            <button
+              ref={logButton}
+              type="button"
+              className="fl-leave fl-log-btn"
+              aria-expanded={logOpen}
+              aria-controls={logOpen ? logId : undefined}
+              onClick={() => (logOpen ? closeLog() : setLogOpen(true))}
+            >
+              Log
+            </button>
+          )}
           <button type="button" className="fl-leave" aria-label="Leave game" onClick={openLeave}>
             Leave
           </button>
@@ -333,7 +404,35 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
         </div>
       )}
 
-      <Opponents view={view} online={online} wheel={wheel} onZoom={openZoom} removable={removable} removing={removing} onRemove={(id) => void remove(id)} />
+      {phoneLog && (
+        <div ref={logPanel} className="fl-log-pop">
+          <GameLog id={logId} log={log} players={view.players.map((p) => p.name)} />
+        </div>
+      )}
+
+      {layout === 'desktop' ? (
+        <Opponents view={view} online={online} wheel={wheel} onZoom={openZoom} removable={removable} removing={removing} onRemove={(id) => void remove(id)} />
+      ) : (
+        <div className={['fl-strip', 'fl-strip--others', othersOpen && 'fl-strip--open'].filter(Boolean).join(' ')}>
+          <h2 className="fl-strip__head">
+            <button type="button" className="fl-strip__toggle" aria-expanded={othersOpen} aria-controls={othersId} onClick={() => setOthersOpen(!othersOpen)}>
+              <Chevron open={othersOpen} />
+              Other players
+            </button>
+          </h2>
+          <Opponents
+            id={othersId}
+            compact={!othersOpen}
+            view={view}
+            online={online}
+            wheel={wheel}
+            onZoom={openZoom}
+            removable={removable}
+            removing={removing}
+            onRemove={(id) => void remove(id)}
+          />
+        </div>
+      )}
       <div className="fl-felt-wrap">
         <Felt view={view} wheel={wheel} onZoom={openZoom} />
         <WaitingBanner view={view} />
@@ -350,7 +449,18 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
       <div className="fl-table__mine">
         <InPlay cards={me?.inPlay ?? []} wheel={wheel} onZoom={openZoom} />
         <Hand view={view} wheel={wheel} onPlay={play} onZoom={openZoom} regionRef={handRef} />
-        <GameLog log={log} players={view.players.map((p) => p.name)} />
+        {layout === 'desktop' && <GameLog log={log} players={view.players.map((p) => p.name)} />}
+        {layout === 'tablet' && (
+          <div className={['fl-strip', 'fl-strip--log', logOpen && 'fl-strip--open'].filter(Boolean).join(' ')}>
+            <h2 className="fl-strip__head">
+              <button type="button" className="fl-strip__toggle" aria-expanded={logOpen} aria-controls={logId} onClick={() => setLogOpen(!logOpen)}>
+                <Chevron open={logOpen} />
+                Tavern talk
+              </button>
+            </h2>
+            <GameLog id={logId} log={log} players={view.players.map((p) => p.name)} collapsed={!logOpen} title={false} />
+          </div>
+        )}
       </div>
 
       <div className="fl-table__prompt" data-slot="prompt">
@@ -371,7 +481,7 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
       </div>
       {/* The Action overlay and the win sequence: decoration only, below prompts, the notice and the zoom. */}
       <div className="fl-table__overlay" data-slot="overlay">
-        <ActionOverlay view={view} wheel={wheel} />
+        <ActionOverlay view={view} wheel={wheel} onAnnounce={say} onOpenChange={setActionOpen} />
         {won && <WinRise key={`${gameId}:${view.winner}`} view={view} wheel={wheel} onDone={finishWin} />}
       </div>
 
@@ -399,6 +509,10 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
           onCancel={() => setLeaving(null)}
         />
       )}
+      {/* Keyed so the same words twice (two turns in a row) are read twice. */}
+      <div className="fl-sr-only" aria-live="polite" data-testid="announcer">
+        <span key={said.n}>{said.text}</span>
+      </div>
     </main>
     </MotionConfig>
     </LazyMotion>

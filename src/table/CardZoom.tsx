@@ -17,17 +17,18 @@ export interface CardZoomProps {
 export function CardZoom({ id, wheel, hand, onPlay, onClose }: CardZoomProps) {
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
-  const first = useRef<HTMLButtonElement>(null);
+  // The focus starts on Close, so a stray Enter only closes the card and never plays it.
+  const close = useRef<HTMLButtonElement>(null);
   const name = CARDS[id]?.name ?? id;
   const playable = hand !== undefined && hand.reason === undefined;
 
   useEffect(() => {
-    first.current?.focus();
+    close.current?.focus();
   }, []);
 
-  // When the Play button goes (a new view made the card unplayable), the focus stays in the zoom on Close.
+  // When the Play button goes (a new view made the card unplayable) while it had the focus, Close takes it.
   useEffect(() => {
-    if (box.current && !box.current.contains(document.activeElement)) first.current?.focus();
+    if (box.current && !box.current.contains(document.activeElement)) close.current?.focus();
   }, [playable]);
 
   useEffect(() => {
@@ -59,11 +60,11 @@ export function CardZoom({ id, wheel, hand, onPlay, onClose }: CardZoomProps) {
         {hand && hand.reason && <p className="fl-zoom__reason">{hand.reason}</p>}
         <div className="fl-zoom__actions">
           {playable && (
-            <button ref={first} type="button" className="fl-turn-btn fl-turn-btn--end" onClick={() => onPlay(id)}>
+            <button type="button" className="fl-turn-btn fl-turn-btn--end" onClick={() => onPlay(id)}>
               Play {name}
             </button>
           )}
-          <button ref={playable ? undefined : first} type="button" className="fl-turn-btn" onClick={onClose}>
+          <button ref={close} type="button" className="fl-turn-btn" onClick={onClose}>
             Close
           </button>
         </div>

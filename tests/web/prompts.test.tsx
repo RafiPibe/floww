@@ -554,7 +554,9 @@ describe('Fix round 1', () => {
     render(<Table />);
     await user.click(within(screen.getByRole('region', { name: 'Your hand' })).getByRole('button', { name: /Lute/ }));
     const zoom = screen.getByRole('dialog', { name: 'Lute' });
-    expect(within(zoom).getByRole('button', { name: 'Play Lute' })).toHaveFocus();
+    // The zoom opens on Close; the player moves to Play before the new view takes it away.
+    expect(within(zoom).getByRole('button', { name: 'Close' })).toHaveFocus();
+    within(zoom).getByRole('button', { name: 'Play Lute' }).focus();
     update(withPrompt(prompt({ kind: 'choose-player', options: ['ben', 'cara'] }), { version: 18 }));
     expect(within(zoom).getByRole('button', { name: 'Close' })).toHaveFocus();
   });

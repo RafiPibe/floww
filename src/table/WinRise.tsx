@@ -85,7 +85,8 @@ export function WinRise({ view, wheel, onDone }: { view: PlayerView; wheel: bool
       animate={{ opacity: 1 }}
       transition={{ duration: FADE_S }}
     >
-      <p className="fl-rise__title" role="status">{name} wins!</p>
+      {/* Not a live region: the log line "<name> wins!" is read by the table's live region. */}
+      <p className="fl-rise__title">{name} wins!</p>
       <div className="fl-rise__cards">
         {cards.map((id, i) => (
           <RiseCard key={id} id={id} index={i} wheel={wheel} />

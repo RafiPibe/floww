@@ -7,3 +7,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** True only in a build made with FLOWW_FIXTURES=1 (vite.config.ts). */
+declare const __FLOWW_FIXTURES__: boolean;

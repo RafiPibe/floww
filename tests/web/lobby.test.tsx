@@ -312,9 +312,10 @@ describe('Lobby', () => {
     expect(items.map((li) => li.getAttribute('data-name'))).toEqual(['Ben', 'Ana', 'Cara']);
     expect(within(items[0]).getByLabelText('Host')).toBeInTheDocument();
     expect(within(items[1]).queryByLabelText('Host')).not.toBeInTheDocument();
-    expect(within(items[0]).getByLabelText('Online')).toBeInTheDocument();
-    expect(within(items[1]).getByLabelText('Offline')).toHaveTextContent('Offline');
-    expect(within(items[0]).getByLabelText('Online')).toHaveTextContent('Online');
+    expect(within(items[0]).getByText('Online')).toHaveClass('fl-dot', 'fl-on');
+    expect(within(items[1]).getByText('Offline')).toHaveClass('fl-dot');
+    expect(within(items[1]).getByText('Offline')).not.toHaveClass('fl-on');
+    expect(screen.getByRole('heading', { level: 1, name: 'Waiting room' })).toBeInTheDocument();
   });
 
   it('updates live when the store changes', async () => {

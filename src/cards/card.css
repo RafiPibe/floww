@@ -26,6 +26,9 @@
   font-family: 'EB Garamond', Georgia, 'Times New Roman', serif;
   text-align: center;
   overflow: hidden;
+  /* The card is a size container, so its parts can follow the width it is drawn at (--w), not the size it
+     was made for: the table shows hand-size cards as small as 76 px. */
+  container-type: inline-size;
 }
 
 button.fl-card,
@@ -81,6 +84,19 @@ button.fl-chip[aria-disabled='true'] {
   background: #fff9ec;
   border: 1.5px solid var(--tc);
   overflow: hidden;
+  /* Icon size from the drawn width; the svg's own width and height are only a fallback. */
+  --icon: calc(var(--w) * 0.36);
+}
+
+.fl-card__art[data-icons='many'] {
+  --icon: calc(var(--w) * 0.3);
+}
+
+.fl-card__art > svg {
+  flex: none;
+  width: auto;
+  height: min(var(--icon), 82%);
+  aspect-ratio: 1;
 }
 
 .fl-card__art img {
@@ -268,4 +284,60 @@ button.fl-chip {
 
 .fl-card--small .fl-card__text--flavour {
   font-size: 10.5px;
+}
+
+/* Narrow cards (below 130 px): icons a little smaller, as the hand-made sizes were. */
+@container (max-width: 129px) {
+  .fl-card__art {
+    --icon: calc(var(--w) * 0.31);
+  }
+  .fl-card__art[data-icons='many'] {
+    --icon: calc(var(--w) * 0.26);
+  }
+}
+
+/* Felt-size cards (below 104 px): a short art box with the badge beside the icon instead of over it, a
+   title of up to two lines and two lines of face text. The full text is one click away in the zoom. */
+@container (max-width: 103px) {
+  .fl-card .fl-card__banner {
+    padding: 2px 0;
+    font-size: 9.5px;
+    letter-spacing: 0.04em;
+  }
+  .fl-card .fl-card__art {
+    height: calc(var(--w) * 0.3);
+    gap: 3px;
+  }
+  .fl-card .fl-card__badge {
+    position: static;
+    min-width: 0;
+    width: auto;
+    height: auto;
+    padding: 1px 5px;
+    border-width: 1px;
+    font-size: 11px;
+  }
+  .fl-card .fl-card__title {
+    font-size: max(11px, calc(var(--w) / 8.5));
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    white-space: normal;
+  }
+  .fl-card .fl-card__text,
+  .fl-card .fl-card__text--long,
+  .fl-card .fl-card__text--flavour,
+  .fl-card .fl-card__text--flavour.fl-card__text--long {
+    --lines: 2 !important;
+    font-size: 10.5px;
+    line-height: 1.12;
+  }
+}
+
+/* The smallest cards (the discard pile on phones): name and picture only. */
+@container (max-width: 72px) {
+  .fl-card .fl-card__text {
+    display: none;
+  }
 }

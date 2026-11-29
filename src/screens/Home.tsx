@@ -33,8 +33,8 @@ export function Home() {
   const trimmed = name.trim();
   const nameOk = trimmed.length >= 1 && trimmed.length <= NAME_MAX;
 
-  async function create(e: FormEvent) {
-    e.preventDefault();
+  async function create(e?: FormEvent) {
+    e?.preventDefault();
     if (!nameOk) return setError(errorMessage('bad-name'));
     setBusy(true);
     setError(null);
@@ -44,8 +44,8 @@ export function Home() {
     navigate(`/r/${result.data.code}`);
   }
 
-  async function join(e: FormEvent) {
-    e.preventDefault();
+  async function join(e?: FormEvent) {
+    e?.preventDefault();
     if (!nameOk) return setError(errorMessage('bad-name'));
     if (code.length !== CODE_LENGTH) return setError(errorMessage('not-found'));
     setBusy(true);
@@ -62,7 +62,8 @@ export function Home() {
       <p className="fl-tagline">Gather round. The rules are about to change.</p>
       <div className="fl-panel">
         {supabaseConfigError && <p className="fl-error">{supabaseConfigError}</p>}
-        <NameField value={name} onChange={setName} />
+        {/* Enter in the name field joins when a whole code is typed, and otherwise creates a room. */}
+        <NameField value={name} onChange={setName} onEnter={() => void (busy ? undefined : code.length === CODE_LENGTH ? join() : create())} />
         <form onSubmit={create}>
           <button type="submit" className="fl-btn" disabled={busy}>
             Create room

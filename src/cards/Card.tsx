@@ -1,7 +1,7 @@
 import { useId, type CSSProperties, type ReactNode } from 'react';
 import { CARDS } from '../../supabase/functions/_shared/rules/cards/index.ts';
 import type { CardId, CardType } from '../../supabase/functions/_shared/rules/types.ts';
-import { typeColor, typeLabel, typeTextColor } from '../theme.ts';
+import { typeColor, typeLabel, typeTextColor, typeWordColor } from '../theme.ts';
 import { ICONS, type IconKey } from './icons.ts';
 import { faceOf, raiseNumerals, wheelFace, wheelRaises, type Face } from './faces.ts';
 import { artFor } from './art.ts';
@@ -56,7 +56,7 @@ function FaceText({ face }: { face: Face }) {
     <>
       {face.text.map((p, i) =>
         p.type
-          ? <span key={i} className="fl-card__word" style={{ color: typeTextColor(p.type) }}>{p.t}</span>
+          ? <span key={i} className="fl-card__word" style={{ color: typeWordColor(p.type) }}>{p.t}</span>
           : <span key={i}>{p.t}</span>,
       )}
     </>
@@ -81,7 +81,7 @@ function ArtBox({ id, face, type, width }: { id: CardId; face: Face; type: CardT
     items.push(<Icon key={k + i} k={k} color={colors[i]!} size={size} />);
   });
   return (
-    <span className="fl-card__art" data-testid="card-art">
+    <span className="fl-card__art" data-testid="card-art" data-icons={face.icons.length > 1 ? 'many' : undefined}>
       {items}
       {face.badge && <span className="fl-card__badge" data-badge="">{face.badge}</span>}
     </span>
@@ -150,8 +150,11 @@ export function Card({ id, size, onActivate, disabledReason, className, style, w
       : <div className={cls} style={cardStyle}>{inner}</div>;
   }
 
-  const rules = size === 'large'
-    ? <p className="fl-card__rules" style={{ '--w': `${WIDTH.large}px` } as CSSProperties}>{wheel && wheelRaises(id) ? raiseNumerals(def.text) : def.text}</p>
+  // The full rules go below a large card, unless the face already says the same (a Keeper's flavour line).
+  const faceText = face.text.map((p) => p.t).join('');
+  const rulesText = wheel && wheelRaises(id) ? raiseNumerals(def.text) : def.text;
+  const rules = size === 'large' && rulesText.trim() !== faceText.trim()
+    ? <p className="fl-card__rules" style={{ '--w': `${WIDTH.large}px` } as CSSProperties}>{rulesText}</p>
     : null;
 
   if (!disabled && !rules) return body;

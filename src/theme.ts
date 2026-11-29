@@ -42,6 +42,15 @@ export function typeTextColor(type: CardType): string {
   return TYPE_TEXT_COLORS[type];
 }
 
+// Color-coded words on parchment (card faces, prompts). The Creeper purple #3B2347 is so dark that a word in
+// it looks like ink, so Creeper words use a brighter purple (5.5:1 on parchment). Banners, chips and badges
+// keep #3B2347, where white text sits on it.
+const TYPE_WORD_COLORS: Record<CardType, string> = { ...TYPE_TEXT_COLORS, creeper: '#7B3FA0' };
+
+export function typeWordColor(type: CardType): string {
+  return TYPE_WORD_COLORS[type];
+}
+
 export function typeLabel(type: CardType): string {
   return TYPE_LABELS[type];
 }

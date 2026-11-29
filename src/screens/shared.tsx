@@ -33,7 +33,8 @@ export function cleanCode(raw: string): string {
   return raw.replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, CODE_LENGTH);
 }
 
-export function NameField(props: { value: string; onChange: (v: string) => void }) {
+/** The name input. onEnter is for a field that sits outside a form, where Enter would otherwise do nothing. */
+export function NameField(props: { value: string; onChange: (v: string) => void; onEnter?: () => void }) {
   const id = useId();
   return (
     <div className="fl-field">
@@ -45,6 +46,12 @@ export function NameField(props: { value: string; onChange: (v: string) => void 
         maxLength={NAME_MAX}
         autoComplete="nickname"
         onChange={(e) => props.onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && props.onEnter && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            props.onEnter();
+          }
+        }}
       />
     </div>
   );

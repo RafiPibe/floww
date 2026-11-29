@@ -62,7 +62,17 @@ function LogText({ parts }: { parts: Part[] }) {
   return <>{nodes}</>;
 }
 
-export function GameLog({ log, players }: { log: LogLine[]; players: string[] }) {
+export interface GameLogProps {
+  log: LogLine[];
+  players: string[];
+  /** Only the newest line, for the closed log strip on tablets. */
+  collapsed?: boolean;
+  /** False where a strip's own button already names the log. */
+  title?: boolean;
+  id?: string;
+}
+
+export function GameLog({ log, players, collapsed = false, title = true, id }: GameLogProps) {
   const box = useRef<HTMLElement>(null);
   const key = players.join('\n');
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -72,13 +82,23 @@ export function GameLog({ log, players }: { log: LogLine[]; players: string[] })
   useEffect(() => {
     const el = box.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [newest]);
+  }, [newest, collapsed]);
+  const lines = collapsed ? log.slice(-1) : log;
   return (
-    // The log scrolls; tabIndex lets keyboard users scroll it too.
-    <aside ref={box} className="fl-log" role="log" aria-label="Game log" tabIndex={0}>
-      <h2 className="fl-log__title">Tavern talk</h2>
+    // The log scrolls; tabIndex lets keyboard users scroll it too. It is not a live region (aria-live off):
+    // the table's one live region reads the newest line, so a line is never read twice.
+    <aside
+      ref={box}
+      id={id}
+      className={['fl-log', collapsed && 'fl-log--collapsed'].filter(Boolean).join(' ')}
+      role="log"
+      aria-live="off"
+      aria-label="Game log"
+      tabIndex={collapsed ? undefined : 0}
+    >
+      {title && <h2 className="fl-log__title">Tavern talk</h2>}
       {log.length === 0 && <p className="fl-muted">The cards are dealt.</p>}
-      {log.map((l) => (
+      {lines.map((l) => (
         <p key={l.seq} className={['fl-log__line', l.private && 'fl-log__line--private'].filter(Boolean).join(' ')}>
           <LogText parts={mark(l.text)} />
         </p>

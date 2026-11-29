@@ -27,8 +27,10 @@ export function Felt({ view, wheel, onZoom }: { view: PlayerView; wheel: boolean
   // An Action reaches the pile from the Action overlay, which flies its own copy here.
   const topIsAction = top !== undefined && CARDS[top]?.type === 'action';
   const manyRules = view.rules.length > 3;
+  // More than two rows of small cards: the area keeps two rows' height and scrolls.
+  const scrollRules = view.rules.length > 8;
   return (
-    <section className={['fl-felt', start && 'fl-felt--start'].filter(Boolean).join(' ')} aria-label="Table">
+    <section className={['fl-felt', start && 'fl-felt--start', manyRules && 'fl-felt--crowded'].filter(Boolean).join(' ')} aria-label="Table">
       {start ? (
         <section className="fl-area fl-area--start" aria-label="The Rules">
           <span className="fl-area__label">The Rules</span>
@@ -43,7 +45,10 @@ export function Felt({ view, wheel, onZoom }: { view: PlayerView; wheel: boolean
           </section>
           <section className="fl-area fl-area--rules" aria-label="New Rules">
             <span className="fl-area__label">New Rules</span>
-            <div className={['fl-area__cards', manyRules && 'fl-area__cards--many'].filter(Boolean).join(' ')}>
+            <div
+              className={['fl-area__cards', manyRules && 'fl-area__cards--many', scrollRules && 'fl-area__cards--scroll'].filter(Boolean).join(' ')}
+              data-testid="rules-cards"
+            >
               {view.rules.map((id) => (
                 <TableCard key={id} id={id} width={manyRules ? 'var(--fl-rule-many-w)' : 'var(--fl-rule-w)'} wheel={wheel} onZoom={onZoom} />
               ))}
