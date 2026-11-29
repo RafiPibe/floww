@@ -1,4 +1,5 @@
-// On a phone held upright the table is too narrow to play, so a notice asks the player to turn the phone.
+// On a phone held upright the table is too narrow to play, so the table shows a notice asking the player to
+// turn the phone. Home, the lobby and the End screen work upright, so they do not show it.
 // It sits over the bottom of the screen and leaves the app above it readable and scrollable; a spacer at the
 // end of the page lets the last part of the app scroll clear of it.
 import { usePortraitPhone } from '../lib/media.ts';

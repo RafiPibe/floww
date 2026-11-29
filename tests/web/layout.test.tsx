@@ -88,6 +88,9 @@ const table = () => screen.getByTestId('table');
 const none = { playable: [], canEndTurn: false, mustPlayRandom: false, usable: [] };
 const bensTurn = (over: Partial<PlayerView> = {}) => midView({ turn: { ...midView().turn, player: 'ben' }, hints: none, ...over });
 const live = () => screen.getByTestId('announcer');
+/** Every line in the live region, oldest first. */
+const lines = () => [...live().children].map((c) => c.textContent);
+const newest = () => lines()[lines().length - 1];
 
 beforeEach(() => {
   mocks.callFunction.mockReset().mockImplementation((_name: string, body: { expectedVersion: number }) =>
@@ -188,6 +191,56 @@ describe('Phone layout', () => {
     expect(button).toHaveFocus();
   });
 
+  it('closes the log panel on a click outside it, without moving the focus', async () => {
+    seed(midView());
+    const user = userEvent.setup();
+    render(<Table />);
+    const button = screen.getByRole('button', { name: 'Log' });
+    await user.click(button);
+    expect(screen.getByRole('log', { name: 'Game log' })).toBeInTheDocument();
+    const endTurn = screen.getByRole('button', { name: 'End turn' });
+    await user.click(screen.getByRole('region', { name: 'Turn' }));
+    expect(screen.queryByRole('log', { name: 'Game log' })).toBeNull();
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button).not.toHaveFocus();
+    expect(endTurn).toBeInTheDocument();
+  });
+
+  it('closes the log panel when the focus moves out of it', async () => {
+    seed(midView());
+    const user = userEvent.setup();
+    render(<Table />);
+    await user.click(screen.getByRole('button', { name: 'Log' }));
+    expect(screen.getByRole('log', { name: 'Game log' })).toHaveFocus();
+    await user.tab();
+    expect(screen.queryByRole('log', { name: 'Game log' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Other players' })).toHaveFocus();
+  });
+
+  it('keeps the tablet log strip and the phone log panel apart when the layout changes', async () => {
+    mockScreen(1024, 768);
+    seed(midView());
+    const user = userEvent.setup();
+    render(<Table />);
+    await user.click(screen.getByRole('button', { name: 'Tavern talk' }));
+    const toggle = screen.getByRole('button', { name: 'Tavern talk' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    mockScreen(700, 390);
+    act(() => void window.dispatchEvent(new Event('resize')));
+    expect(table()).toHaveAttribute('data-layout', 'phone');
+    expect(screen.getByRole('button', { name: 'Log' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('log', { name: 'Game log' })).toBeNull();
+    expect(toggle).not.toBeInTheDocument();
+    // Opening the panel on the phone and going back to the tablet layout leaves the strip as it was.
+    await user.click(screen.getByRole('button', { name: 'Log' }));
+    mockScreen(1024, 768);
+    act(() => void window.dispatchEvent(new Event('resize')));
+    expect(screen.getByRole('button', { name: 'Tavern talk' })).toHaveAttribute('aria-expanded', 'true');
+    mockScreen(700, 390);
+    act(() => void window.dispatchEvent(new Event('resize')));
+    expect(screen.getByRole('button', { name: 'Log' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('starts with the opponents strip collapsed', () => {
     seed(midView());
     render(<Table />);
@@ -203,17 +256,26 @@ describe('Portrait notice', () => {
       </MemoryRouter>,
     );
 
-  it('asks to turn a portrait phone sideways and leaves the app on the page', () => {
+  it('asks to turn a portrait phone sideways at the table and leaves the table on the page', () => {
     mockScreen(390, 844);
-    renderApp();
+    seed(midView());
+    render(<Table />);
     expect(screen.getByTestId('rotate-notice')).toHaveTextContent('Turn your phone sideways');
-    expect(screen.getByTestId('home')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Your hand' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Floww' })).toBeVisible();
   });
 
-  it.each([[700, 390], [1280, 800], [768, 1024]])('shows no notice at %i x %i', (w, h) => {
-    mockScreen(w, h);
+  it('does not show the notice on Home, which works upright', () => {
+    mockScreen(390, 844);
     renderApp();
+    expect(screen.getByTestId('home')).toBeInTheDocument();
+    expect(screen.queryByTestId('rotate-notice')).toBeNull();
+  });
+
+  it.each([[700, 390], [1280, 800], [768, 1024]])('shows no notice at the table at %i x %i', (w, h) => {
+    mockScreen(w, h);
+    seed(midView());
+    render(<Table />);
     expect(screen.queryByTestId('rotate-notice')).toBeNull();
   });
 });
@@ -223,7 +285,7 @@ describe('Live region', () => {
     seed(midView());
     render(<Table />);
     expect(live()).toHaveAttribute('aria-live', 'polite');
-    expect(live()).toHaveTextContent('');
+    expect(lines()).toEqual([]);
     expect(document.querySelectorAll('.fl-sr-only[aria-live]')).toHaveLength(1);
     // The log itself is not live, or every line would be read twice.
     expect(screen.getByRole('log', { name: 'Game log' })).toHaveAttribute('aria-live', 'off');
@@ -233,20 +295,45 @@ describe('Live region', () => {
     seed(bensTurn());
     render(<Table />);
     update(midView({ version: 18 }));
-    expect(live()).toHaveTextContent('Your turn');
+    expect(lines()).toEqual(['Your turn']);
+  });
+
+  it('keeps "Your turn" when the draw line comes in the same moment', () => {
+    seed(bensTurn());
+    render(<Table />);
+    act(() => {
+      sessionStore.getState().applyView({ game_id: GAME_ID, user_id: 'me', view: midView({ version: 18 }), version: 18 });
+      sessionStore.setState({ log: [...MID_LOG, { seq: 6, text: "Ana's turn.", private: false }, { seq: 7, text: 'Ana drew 2 cards: Map, Quill.', private: true }] });
+    });
+    expect(lines()).toEqual(['Your turn', 'Ana drew 2 cards: Map, Quill.']);
+  });
+
+  it('keeps an Action announcement when its effect line follows', () => {
+    const base = bensTurn();
+    seed(base);
+    render(<Table />);
+    update(bensTurn({ resolving: ['a-pillage'], version: base.version + 1 }));
+    act(() => sessionStore.setState({ log: [...MID_LOG, { seq: 6, text: 'Ben played Pillage.', private: false }, { seq: 7, text: 'Ben took Goose from Cara.', private: false }] }));
+    expect(lines()).toEqual(['Ben plays an Action: Pillage', 'Ben took Goose from Cara.']);
+  });
+
+  it('keeps only the last three announcements', () => {
+    seed(bensTurn());
+    render(<Table />);
+    for (let i = 6; i < 11; i++) act(() => sessionStore.setState({ log: [{ seq: i, text: `Line ${i}.`, private: false }] }));
+    expect(lines()).toEqual(['Line 8.', 'Line 9.', 'Line 10.']);
   });
 
   it('reads the newest log line, but not my own turn line or an Action play the overlay already announces', () => {
     seed(bensTurn());
     render(<Table />);
     act(() => sessionStore.setState({ log: [...MID_LOG, { seq: 6, text: 'Cara played Bread.', private: false }] }));
-    expect(live()).toHaveTextContent('Cara played Bread.');
+    expect(newest()).toBe('Cara played Bread.');
     act(() => sessionStore.setState({ log: [...MID_LOG, { seq: 6, text: 'Cara played Bread.', private: false }, { seq: 7, text: 'Ben took Bread from Cara.', private: false }, { seq: 8, text: 'Cara played Goose.', private: false }] }));
-    expect(live()).toHaveTextContent('Cara played Goose.');
+    expect(lines()).toEqual(['Cara played Bread.', 'Cara played Goose.']);
     act(() => sessionStore.setState({ log: [{ seq: 9, text: "Ana's turn.", private: false }] }));
-    expect(live()).toHaveTextContent('Cara played Goose.');
     act(() => sessionStore.setState({ log: [{ seq: 10, text: 'Ben played Fair Trade.', private: false }] }));
-    expect(live()).toHaveTextContent('Cara played Goose.');
+    expect(lines()).toEqual(['Cara played Bread.', 'Cara played Goose.']);
   });
 
   it('reads the win from the log line, and the win sequence has no live region of its own', () => {
@@ -254,7 +341,7 @@ describe('Live region', () => {
     render(<Table />);
     update(bensTurn({ winner: 'ben', ended: 'win', version: 30 }));
     act(() => sessionStore.setState({ log: [...MID_LOG, { seq: 6, text: 'Ben wins!', private: false }] }));
-    expect(live()).toHaveTextContent('Ben wins!');
+    expect(newest()).toBe('Ben wins!');
     expect(screen.queryByRole('status')).toBeNull();
   });
 
@@ -263,7 +350,7 @@ describe('Live region', () => {
     seed(base);
     render(<Table />);
     update(bensTurn({ resolving: ['a-pillage'], version: base.version + 1 }));
-    expect(live()).toHaveTextContent('Ben plays an Action: Pillage');
+    expect(newest()).toBe('Ben plays an Action: Pillage');
   });
 
   it('marks the table while the Action overlay is up, so the waiting banner can move without :has()', () => {

@@ -224,7 +224,8 @@ describe('Action overlay', () => {
 
 describe('Nested Actions', () => {
   const bells = () => firstNotes().filter((f) => f === sound.SOUNDS.action[0]!.f).length;
-  const live = () => document.querySelector('.fl-sr-only[aria-live]')?.textContent ?? '';
+  // The newest line in the table's live region.
+  const live = () => document.querySelector('.fl-sr-only[aria-live]')?.lastElementChild?.textContent ?? '';
 
   it('rings and announces once per new Action, not when a nested one finishes, and the finished one leaves', async () => {
     sound.unlockAudio();

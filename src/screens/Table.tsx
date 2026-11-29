@@ -33,6 +33,7 @@ import { disabledReason } from '../table/reasons.ts';
 import type { ZoomFrom } from '../table/types.ts';
 import { WinRise } from '../table/WinRise.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { RotateNotice } from './RotateNotice.tsx';
 import '../table/table.css';
 
 export const STALE_NOTICE = 'Someone moved first. The table is updated.';
@@ -109,7 +110,7 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
   const online = useSession((s) => s.online);
   const layout = useLayout();
 
-  // The one polite live region: "Your turn", the newest log line and a played Action.
+  // The one polite live region: "Your turn", the newest log line and a played Action, kept as a short list.
   const [said, say] = useAnnouncer(view, log);
 
   // Strips and the log button. The other players start open on tablets with up to three of them, and closed
@@ -117,30 +118,56 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
   const [othersChoice, setOthersOpen] = useState<boolean | null>(null);
   const othersCount = view ? view.players.length - 1 : 0;
   const othersOpen = othersChoice ?? (layout === 'tablet' && othersCount < 4);
-  const [logOpen, setLogOpen] = useState(false);
+  // The tablet's log strip and the phone's log panel keep their own state, so turning a tablet into the
+  // phone layout (or back) never opens the panel or moves the focus.
+  const [stripLogOpen, setStripLogOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
   const othersId = useId();
   const logId = useId();
   const logButton = useRef<HTMLButtonElement>(null);
   const logPanel = useRef<HTMLDivElement>(null);
   const closeLog = useCallback(() => {
-    setLogOpen(false);
+    setPanelOpen(false);
     logButton.current?.focus();
   }, []);
-  // The phone's log panel takes the focus when it opens, and Escape inside it (or on its button) closes it.
-  const phoneLog = layout === 'phone' && logOpen;
+  // A change of layout closes the panel.
+  const [panelLayout, setPanelLayout] = useState(layout);
+  if (panelLayout !== layout) {
+    setPanelLayout(layout);
+    setPanelOpen(false);
+  }
+  // The phone's log panel takes the focus when it opens. Escape inside it (or on its button) closes it and
+  // gives the focus to the button; a click outside it, or the focus moving out of it, closes it and leaves
+  // the focus where the player put it.
+  const phoneLog = layout === 'phone' && panelOpen;
   useEffect(() => {
     if (!phoneLog) return;
-    logPanel.current?.querySelector<HTMLElement>('.fl-log')?.focus();
+    const panel = logPanel.current;
+    panel?.querySelector<HTMLElement>('.fl-log')?.focus();
+    const inside = (t: EventTarget | null) => t instanceof Node && (panel?.contains(t) || logButton.current?.contains(t));
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      const at = document.activeElement;
-      if (logPanel.current?.contains(at) || at === logButton.current) {
+      if (inside(document.activeElement)) {
         e.preventDefault();
         closeLog();
       }
     };
+    const onPointer = (e: PointerEvent) => {
+      if (!inside(e.target)) setPanelOpen(false);
+    };
+    // A null relatedTarget (a click on nothing focusable, or the window losing focus) is left to the
+    // pointer handler.
+    const onFocusOut = (e: FocusEvent) => {
+      if (e.relatedTarget && !inside(e.relatedTarget)) setPanelOpen(false);
+    };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointer);
+    panel?.addEventListener('focusout', onFocusOut);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointer);
+      panel?.removeEventListener('focusout', onFocusOut);
+    };
   }, [phoneLog, closeLog]);
 
   // Set while the Action overlay is up; the waiting banner moves to the bottom of the screen then. It is the
@@ -363,6 +390,7 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
       className={['fl-table', actionOpen && 'fl-table--action'].filter(Boolean).join(' ')}
       data-testid="table"
       data-layout={layout}
+      data-crowd={othersCount >= 4 ? 'true' : undefined}
       data-win={won ? (winDone ? 'done' : 'rising') : undefined}
     >
       <header className="fl-table__header">
@@ -382,9 +410,9 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
               ref={logButton}
               type="button"
               className="fl-leave fl-log-btn"
-              aria-expanded={logOpen}
-              aria-controls={logOpen ? logId : undefined}
-              onClick={() => (logOpen ? closeLog() : setLogOpen(true))}
+              aria-expanded={panelOpen}
+              aria-controls={panelOpen ? logId : undefined}
+              onClick={() => (panelOpen ? closeLog() : setPanelOpen(true))}
             >
               Log
             </button>
@@ -451,14 +479,14 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
         <Hand view={view} wheel={wheel} onPlay={play} onZoom={openZoom} regionRef={handRef} />
         {layout === 'desktop' && <GameLog log={log} players={view.players.map((p) => p.name)} />}
         {layout === 'tablet' && (
-          <div className={['fl-strip', 'fl-strip--log', logOpen && 'fl-strip--open'].filter(Boolean).join(' ')}>
+          <div className={['fl-strip', 'fl-strip--log', stripLogOpen && 'fl-strip--open'].filter(Boolean).join(' ')}>
             <h2 className="fl-strip__head">
-              <button type="button" className="fl-strip__toggle" aria-expanded={logOpen} aria-controls={logId} onClick={() => setLogOpen(!logOpen)}>
-                <Chevron open={logOpen} />
+              <button type="button" className="fl-strip__toggle" aria-expanded={stripLogOpen} aria-controls={logId} onClick={() => setStripLogOpen(!stripLogOpen)}>
+                <Chevron open={stripLogOpen} />
                 Tavern talk
               </button>
             </h2>
-            <GameLog id={logId} log={log} players={view.players.map((p) => p.name)} collapsed={!logOpen} title={false} />
+            <GameLog id={logId} log={log} players={view.players.map((p) => p.name)} collapsed={!stripLogOpen} title={false} />
           </div>
         )}
       </div>
@@ -509,9 +537,13 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
           onCancel={() => setLeaving(null)}
         />
       )}
-      {/* Keyed so the same words twice (two turns in a row) are read twice. */}
-      <div className="fl-sr-only" aria-live="polite" data-testid="announcer">
-        <span key={said.n}>{said.text}</span>
+      <RotateNotice />
+      {/* The last few announcements, each keyed, so a new one is added (and read) without removing the one
+          before it, and the same words twice are read twice. */}
+      <div className="fl-sr-only" aria-live="polite" aria-relevant="additions text" data-testid="announcer">
+        {said.map((a) => (
+          <p key={a.n}>{a.text}</p>
+        ))}
       </div>
     </main>
     </MotionConfig>

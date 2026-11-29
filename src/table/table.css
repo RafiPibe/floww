@@ -200,6 +200,8 @@
 .fl-opponents[data-count='4'] .fl-opponent,
 .fl-opponents[data-count='5'] .fl-opponent {
   gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .fl-opponents[data-count='4'] .fl-opponent__badge,
@@ -328,6 +330,30 @@
   .fl-table[data-layout='desktop'] .fl-area__cards--scroll {
     max-height: calc(var(--fl-rule-many-w) * 1.4 * 3 + 36px);
   }
+}
+
+/* Five or six players on a desktop: the opponents need a second row, so the felt and hand cards are a
+   little smaller and the opponents' name lines a little tighter. A usual 6-player game then fits 1280 x 800. */
+.fl-table[data-layout='desktop'][data-crowd] {
+  --fl-basic-big-w: 136px;
+  --fl-charter-w: 104px;
+  --fl-rule-w: 108px;
+  --fl-goal-w: 128px;
+  --fl-goal2-w: 112px;
+  --fl-pile-w: 84px;
+  --fl-hand-w: 128px;
+}
+
+.fl-table[data-layout='desktop'][data-crowd] .fl-opponent__info {
+  gap: 2px;
+}
+
+.fl-table[data-layout='desktop'][data-crowd] .fl-opponent__name {
+  font-size: 18px;
+}
+
+.fl-table[data-layout='desktop'][data-crowd] .fl-table__mine {
+  min-height: 0;
 }
 
 /* A crowded felt (four or more New Rules): less padding, so the Charter, New Rules, Goals and piles keep to

@@ -26,6 +26,7 @@ interface Case {
 
 const CASES: Case[] = [
   { name: 'big', query: 'view=big' },
+  { name: 'six', query: 'view=six' },
   { name: 'big-closed', query: 'view=big&others=closed', sizes: ['tablet', 'phone'] },
   { name: 'big-log', query: 'view=big&log=open', sizes: ['tablet'] },
   { name: 'big-log-panel', query: 'view=big&log=open', root: '.fl-log-pop', sizes: ['phone'] },
@@ -62,6 +63,23 @@ for (const size of SIZES) {
     });
   }
 }
+
+test('a usual 6-player game fits 1280 x 800, with the other players in two rows', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, 'view=six');
+  const rows = await page.evaluate(() => new Set([...document.querySelectorAll('.fl-opponent')].map((e) => Math.round(e.getBoundingClientRect().top))).size);
+  expect(rows).toBe(2);
+  const size = await page.evaluate(() => ({ h: document.documentElement.scrollHeight, w: document.documentElement.scrollWidth }));
+  expect(size).toEqual({ h: 800, w: 1280 });
+});
+
+test('the rotate notice is only at the table', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, 'screen=home');
+  await expect(page.getByTestId('rotate-notice')).toHaveCount(0);
+  await open(page, 'screen=lobby');
+  await expect(page.getByTestId('rotate-notice')).toHaveCount(0);
+});
 
 test('a portrait phone shows the sideways notice, readable, over the table', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

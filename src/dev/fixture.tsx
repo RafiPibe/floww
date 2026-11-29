@@ -2,7 +2,7 @@
 // FLOWW_FIXTURES=1 (see vite.config.ts and main.tsx); a normal build leaves this file out completely.
 // It never talks to the server: the room has no current game id, so the table does not subscribe.
 //
-// Address: /__fixture?screen=home|lobby for those screens, or /__fixture?view=big|mid|start plus, optionally,
+// Address: /__fixture?screen=home|lobby for those screens, or /__fixture?view=big|six|mid|start plus, optionally,
 //   prompt=assign|cards   one open prompt for me
 //   zoom=<card id>        a card open large
 //   log=open              the log strip or the phone's log panel open
@@ -13,11 +13,10 @@ import { MemoryRouter } from 'react-router-dom';
 import { Home } from '../screens/Home.tsx';
 import { Lobby } from '../screens/Lobby.tsx';
 import { Table } from '../screens/Table.tsx';
-import { RotateNotice } from '../screens/RotateNotice.tsx';
 import { sessionStore } from '../state/session.ts';
 import { CARDS } from '../../supabase/functions/_shared/rules/cards/index.ts';
 import type { PlayerView, PromptView } from '../../supabase/functions/_shared/rules/types.ts';
-import { BIG_LOG, GAME_ID, MID_LOG, ROOM_ID, bigView, midView, startView } from '../../tests/web/tableFixtures.ts';
+import { BIG_LOG, GAME_ID, MID_LOG, ROOM_ID, bigView, midView, sixView, startView } from '../../tests/web/tableFixtures.ts';
 
 const NO_HINTS = { playable: [], canEndTurn: false, mustPlayRandom: false, usable: [] };
 
@@ -53,7 +52,6 @@ function renderScreen(root: Root, screen: string) {
   root.render(
     <MemoryRouter>
       {screen === 'lobby' ? <Lobby /> : <Home />}
-      <RotateNotice />
     </MemoryRouter>,
   );
   setTimeout(() => {
@@ -66,7 +64,7 @@ export function renderFixture(root: Root) {
   const screen = q.get('screen');
   if (screen) return renderScreen(root, screen);
   const which = q.get('view') ?? 'big';
-  let view: PlayerView = which === 'start' ? startView() : which === 'mid' ? midView() : bigView();
+  let view: PlayerView = which === 'start' ? startView() : which === 'mid' ? midView() : which === 'six' ? sixView() : bigView();
   const log = which === 'big' ? BIG_LOG : MID_LOG;
   const prompt = promptFor(q.get('prompt'));
   if (q.has('waiting')) view = { ...view, turn: { ...view.turn, player: 'ben' }, waitingOn: ['ben', 'cara'], hints: NO_HINTS };
@@ -88,10 +86,7 @@ export function renderFixture(root: Root) {
   sessionStore.setState({ log });
 
   root.render(
-    <>
-      <Table />
-      <RotateNotice />
-    </>,
+    <Table />,
   );
 
   setTimeout(() => {

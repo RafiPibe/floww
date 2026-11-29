@@ -21,17 +21,27 @@ export function logAnnouncement(text: string, myName: string | undefined): strin
 
 export interface Announcement {
   text: string;
-  /** Changes with every announcement, so the same words twice are read twice. */
+  /** Grows with every announcement; the region keys its lines on it, so the same words twice are read twice. */
   n: number;
 }
 
+/** How many recent announcements the region keeps on the page. */
+export const KEPT_ANNOUNCEMENTS = 3;
+
 /**
- * The live region's current announcement, and a function to add one (the Action overlay's). Nothing is said
- * for what is already on the table when it opens.
+ * The live region's recent announcements, oldest first, and a function to add one (the Action overlay's).
+ * New announcements are added beside the earlier ones instead of replacing them, so "Your turn" is not lost
+ * when the draw line comes in the same moment, and an Action is not lost to its effect lines. Screen readers
+ * read each added line. Nothing is said for what is already on the table when it opens.
  */
-export function useAnnouncer(view: PlayerView | null, log: LogLine[]): [Announcement, (text: string) => void] {
-  const [said, setSaid] = useState<Announcement>({ text: '', n: 0 });
-  const say = useCallback((text: string) => setSaid((s) => ({ text, n: s.n + 1 })), []);
+export function useAnnouncer(view: PlayerView | null, log: LogLine[]): [Announcement[], (text: string) => void] {
+  const [said, setSaid] = useState<Announcement[]>([]);
+  const count = useRef(0);
+  const say = useCallback((text: string) => {
+    count.current += 1;
+    const n = count.current;
+    setSaid((list) => [...list, { text, n }].slice(-KEPT_ANNOUNCEMENTS));
+  }, []);
 
   // My turn starts: the turn player changes to me in a running game.
   const turnPlayer = view && !view.ended ? view.turn.player : null;

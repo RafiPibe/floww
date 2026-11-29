@@ -10,9 +10,11 @@ import type { OpenZoom } from './types.ts';
 /** Tilt in degrees and drop in px for card i of n, so the hand fans out like one held in a hand. */
 function fan(i: number, n: number): CSSProperties {
   const off = i - (n - 1) / 2;
-  const step = n >= MANY_CARDS ? 0.8 : n > 7 ? 2.5 : 4;
+  // The outer cards drop and tilt; both are kept small enough that the outermost corner stays inside the
+  // hand's and the table's bottom padding, so the fan never makes the page scroll.
+  const step = n >= MANY_CARDS ? 0.8 : n > 7 ? 2.5 : n > 5 ? 3 : 4;
   const tilt = Math.max(-14, Math.min(14, off * step));
-  const drop = Math.min(n >= MANY_CARDS ? 14 : 24, off * off * (n >= MANY_CARDS ? 0.3 : n > 7 ? 1 : 2.5));
+  const drop = Math.min(n >= MANY_CARDS ? 10 : 12, off * off * (n >= MANY_CARDS ? 0.3 : n > 7 ? 1 : n > 5 ? 1.5 : 2.5));
   return { '--tilt': `${tilt}deg`, '--drop': `${drop}px` } as CSSProperties;
 }
 

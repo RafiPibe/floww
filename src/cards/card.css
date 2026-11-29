@@ -291,6 +291,10 @@ button.fl-chip {
   .fl-card__art {
     --icon: calc(var(--w) * 0.31);
   }
+  /* A hand-size card drawn narrower: a shorter art box keeps four lines of long text inside the card. */
+  .fl-card--hand .fl-card__art {
+    height: calc(var(--w) * 0.4);
+  }
   .fl-card__art[data-icons='many'] {
     --icon: calc(var(--w) * 0.26);
   }

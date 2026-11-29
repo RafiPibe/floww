@@ -120,3 +120,27 @@ export const BIG_LOG = [
   { seq: 9, text: 'Ana drew 3 cards: Map, Quill, Dragon Egg.', private: true },
   { seq: 10, text: 'Ana played Crown.', private: false },
 ];
+
+/**
+ * A usual 6-player game: 5 opponents with 2 or 3 Keepers and Creepers each, three New Rules, one Goal and a
+ * normal hand. At 1280 x 800 the opponents take two rows and the page does not scroll.
+ */
+export function sixView(over: Partial<PlayerView> = {}): PlayerView {
+  const hand = ['k-bread', 'a-fair-trade', 'k-lute', 'r-two-deeds', 'g-charge', 'k-map'];
+  return midView({
+    hand,
+    players: [
+      { id: 'me', name: 'Ana', handCount: hand.length, inPlay: ['k-ale', 'c-plague'], removed: false },
+      { id: 'ben', name: 'Ben', handCount: 3, inPlay: ['k-torch', 'k-sword'], removed: false },
+      { id: 'cara', name: 'Cara', handCount: 5, inPlay: ['k-goose', 'k-shield', 'c-taxes'], removed: false },
+      { id: 'dorian', name: 'Dorian', handCount: 4, inPlay: ['k-castle', 'k-throne'], removed: false },
+      { id: 'elspeth', name: 'Elspeth', handCount: 2, inPlay: ['k-potion', 'k-banner', 'c-curse'], removed: false },
+      { id: 'fenwick', name: 'Fenwick', handCount: 6, inPlay: ['k-horse', 'k-gold'], removed: false },
+    ],
+    rules: ['r-muster-two', 'r-two-deeds', 'r-small-keep'],
+    goals: ['g-the-feast'],
+    hints: { playable: hand, canEndTurn: false, mustPlayRandom: false, usable: [] },
+    version: 40,
+    ...over,
+  });
+}
