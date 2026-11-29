@@ -12,8 +12,11 @@ import { Felt } from '../table/Felt.tsx';
 import { GameLog } from '../table/GameLog.tsx';
 import { Hand } from '../table/Hand.tsx';
 import { InPlay } from '../table/InPlay.tsx';
-import { Opponents } from '../table/Opponents.tsx';
+import { Opponents, useRemovable } from '../table/Opponents.tsx';
+import { PromptModal } from '../table/PromptModal.tsx';
 import { StatusBar } from '../table/StatusBar.tsx';
+import { Timer } from '../table/Timer.tsx';
+import { WaitingBanner } from '../table/WaitingBanner.tsx';
 import { disabledReason } from '../table/reasons.ts';
 import type { ZoomFrom } from '../table/types.ts';
 import '../table/table.css';
@@ -152,6 +155,27 @@ export function Table() {
     if (el && el.isConnected) el.focus();
   }, []);
 
+  // Removing a player who has been gone for more than 10 minutes. The server checks the time again.
+  const [removing, setRemoving] = useState<Set<string>>(() => new Set());
+  const remove = useCallback(async (target: string) => {
+    const roomId = sessionStore.getState().room?.id;
+    if (!roomId) return;
+    setRemoving((cur) => new Set(cur).add(target));
+    let result;
+    try {
+      result = await callFunction<{ version: number }>('remove-player', { roomId, target });
+    } catch {
+      result = { ok: false as const, error: 'server-error', status: 0 };
+    }
+    if (!result.ok) sessionStore.getState().setNotice(errorMessage(result.error));
+    setRemoving((cur) => {
+      const next = new Set(cur);
+      next.delete(target);
+      return next;
+    });
+  }, []);
+  const removable = useRemovable(view);
+
   if (!view) {
     return (
       <main className="fl-page" data-testid="table">
@@ -164,6 +188,8 @@ export function Table() {
   const wheel = view.rules.includes(WHEEL);
   const me = view.players.find((p) => p.id === view.me);
   const zoomInHand = zoom !== null && zoom.from === 'hand' && view.hand.includes(zoom.id);
+  // My open prompt, one at a time; the server lists them in the order they were made.
+  const prompt = view.ended ? undefined : view.myPrompts[0];
 
   return (
     <main className="fl-table" data-testid="table">
@@ -176,8 +202,9 @@ export function Table() {
           <h1 className="fl-table__title">Floww</h1>
           <span className="fl-table__room">Room {room?.code}</span>
         </div>
-        {/* Task 7 mounts the turn timer here. */}
-        <div className="fl-table__tools" data-slot="timer" />
+        <div className="fl-table__tools" data-slot="timer">
+          <Timer view={view} />
+        </div>
       </header>
 
       {notice && (
@@ -189,8 +216,11 @@ export function Table() {
         </div>
       )}
 
-      <Opponents view={view} online={online} wheel={wheel} onZoom={openZoom} />
-      <Felt view={view} wheel={wheel} onZoom={openZoom} />
+      <Opponents view={view} online={online} wheel={wheel} onZoom={openZoom} removable={removable} removing={removing} onRemove={(id) => void remove(id)} />
+      <div className="fl-felt-wrap">
+        <Felt view={view} wheel={wheel} onZoom={openZoom} />
+        <WaitingBanner view={view} />
+      </div>
       <StatusBar view={view} busy={busy} onMove={(m) => void send(m)} />
 
       <div className="fl-table__mine">
@@ -199,8 +229,21 @@ export function Table() {
         <GameLog log={log} players={view.players.map((p) => p.name)} />
       </div>
 
-      {/* Task 7 mounts the prompt panel here; Task 8 mounts the Action overlay and its animations. */}
-      <div className="fl-table__prompt" data-slot="prompt" />
+      {/* Task 8 mounts the Action overlay and its animations in the overlay slot. */}
+      <div className="fl-table__prompt" data-slot="prompt">
+        {prompt && (
+          <PromptModal
+            key={prompt.id}
+            prompt={prompt}
+            view={view}
+            wheel={wheel}
+            busy={busy}
+            suspended={zoom !== null}
+            onAnswer={(choice) => void send({ type: 'answer', promptId: prompt.id, choice })}
+            onZoom={openZoom}
+          />
+        )}
+      </div>
       <div className="fl-table__overlay" data-slot="overlay" />
 
       {zoom && (

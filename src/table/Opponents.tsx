@@ -1,10 +1,50 @@
 // The other players: a round badge with their initial, their name, how many cards they hold, and chips for
-// the Keepers and Creepers in front of them.
+// the Keepers and Creepers in front of them. A player who has sent no heartbeat for more than 10 minutes
+// during a game gets a Remove button; the server checks the time again before it removes anyone.
+import { useMemo } from 'react';
 import { Card } from '../cards/Card.tsx';
+import { useSession } from '../state/session.ts';
 import type { PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
+import { useServerTime } from './clock.ts';
 import type { OpenZoom } from './types.ts';
 
-export function Opponents({ view, online, wheel, onZoom }: { view: PlayerView; online: Set<string>; wheel: boolean; onZoom: OpenZoom }) {
+/** A player silent for longer than this may be removed (design 8.5). */
+export const REMOVE_AFTER_MS = 10 * 60 * 1000;
+
+/**
+ * The ids of the other players I may offer to remove now: the game is running, the player is still in it, and
+ * their room row's last heartbeat is more than 10 minutes old by the server's clock.
+ */
+export function useRemovable(view: PlayerView | null): Set<string> {
+  const players = useSession((s) => s.players);
+  const running = useSession((s) => s.room?.status === 'playing') && view !== null && !view.ended;
+  const ids = useServerTime((now) => {
+    if (!running || !view) return '';
+    return view.players
+      .filter((p) => p.id !== view.me && !p.removed)
+      .filter((p) => {
+        const row = players.find((r) => r.userId === p.id);
+        return row !== undefined && now - row.lastSeen > REMOVE_AFTER_MS;
+      })
+      .map((p) => p.id)
+      .join(',');
+  });
+  return useMemo(() => new Set(ids ? ids.split(',') : []), [ids]);
+}
+
+export interface OpponentsProps {
+  view: PlayerView;
+  online: Set<string>;
+  wheel: boolean;
+  onZoom: OpenZoom;
+  /** Players who may be removed now. */
+  removable?: Set<string>;
+  /** Players whose removal is being sent. */
+  removing?: Set<string>;
+  onRemove?: (id: string) => void;
+}
+
+export function Opponents({ view, online, wheel, onZoom, removable, removing, onRemove }: OpponentsProps) {
   const others = view.players.filter((p) => p.id !== view.me);
   return (
     <section className="fl-opponents" aria-label="Other players">
@@ -28,6 +68,18 @@ export function Opponents({ view, online, wheel, onZoom }: { view: PlayerView; o
                 <span className="fl-opponent__name">{p.name}</span>
                 <span className="fl-opponent__count">{count}</span>
                 {state && <span className="fl-opponent__state">{state === 'their turn' ? 'Playing' : state === 'away' ? 'Away' : 'Left'}</span>}
+                {onRemove && removable?.has(p.id) && (
+                  <button
+                    type="button"
+                    className="fl-remove-btn"
+                    aria-label={`Remove ${p.name} from the game`}
+                    title={`${p.name} has been gone for more than 10 minutes`}
+                    disabled={removing?.has(p.id)}
+                    onClick={() => onRemove(p.id)}
+                  >
+                    Remove
+                  </button>
+                )}
               </div>
               <div className="fl-chips">
                 {p.inPlay.map((id) => (
