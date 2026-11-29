@@ -1,0 +1,641 @@
+/* The game table in the Candlelit Tavern look: dark wood all around, a round felt table in candle light,
+   parchment cards with gold edges. Card widths are variables so smaller screens can shrink them. */
+
+.fl-table {
+  --fl-basic-big-w: 160px;
+  --fl-charter-w: 112px;
+  --fl-rule-w: 120px;
+  --fl-rule-many-w: 92px;
+  --fl-goal-w: 168px;
+  --fl-goal2-w: 124px;
+  --fl-pile-w: 90px;
+  --fl-hand-w: 140px;
+
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 28px 18px;
+  color: #f3e6c8;
+  background-color: #2a1a10;
+  background-image:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.18) 0 2px, transparent 2px 160px),
+    repeating-linear-gradient(0deg, rgba(255, 200, 120, 0.035) 0 1px, transparent 1px 7px),
+    radial-gradient(ellipse at 50% 45%, rgba(255, 170, 70, 0.22), transparent 60%);
+  position: relative;
+}
+
+.fl-table button:focus-visible,
+.fl-log:focus-visible {
+  outline: 3px solid #ffe08a;
+  outline-offset: 3px;
+}
+
+/* Header */
+.fl-table__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fl-table__brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fl-table__title {
+  margin: 0;
+  font-family: 'IM Fell English', Georgia, 'Times New Roman', serif;
+  font-weight: 400;
+  font-size: 36px;
+  line-height: 1;
+}
+
+.fl-table__room {
+  font-size: 15px;
+  color: #d9c49a;
+  border: 1px solid #6b4a2e;
+  padding: 4px 10px;
+  border-radius: 4px;
+  letter-spacing: 0.06em;
+}
+
+.fl-table__tools {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+/* Notice */
+.fl-notice {
+  /* Floats over the table so the layout does not jump when a notice comes and goes. */
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  max-width: calc(100% - 24px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px 4px 16px;
+  border-radius: 8px;
+  border: 1px solid #c9a227;
+  background: #3a2516;
+  color: #f3e6c8;
+  font-size: 17px;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+}
+
+.fl-notice__close {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #f3e6c8;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fl-notice__close:hover {
+  background: rgba(243, 230, 200, 0.12);
+}
+
+/* Opponents */
+.fl-opponents {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 18px 56px;
+}
+
+.fl-opponent {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 40px;
+}
+
+.fl-opponent--turn {
+  background: rgba(201, 162, 39, 0.12);
+  box-shadow: 0 0 0 1px rgba(230, 196, 90, 0.6);
+}
+
+.fl-opponent--removed {
+  opacity: 0.55;
+}
+
+.fl-opponent__badge {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #5a3a22;
+  border: 2px solid #c9a227;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'IM Fell English', Georgia, 'Times New Roman', serif;
+  font-size: 27px;
+}
+
+.fl-opponent--turn .fl-opponent__badge {
+  box-shadow: 0 0 0 3px #2a1a10, 0 0 0 5px #e6c45a, 0 0 18px rgba(255, 190, 90, 0.6);
+}
+
+.fl-opponent__info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fl-opponent__line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.fl-opponent__name {
+  font-size: 21px;
+  font-weight: 600;
+}
+
+.fl-opponent__count {
+  font-size: 15px;
+  color: #d9c49a;
+}
+
+.fl-opponent__state {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #e6c45a;
+}
+
+.fl-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 30px;
+}
+
+.fl-chips button.fl-chip {
+  min-height: 30px;
+  height: 30px;
+}
+
+/* Felt */
+.fl-felt {
+  flex: 1 1 auto;
+  margin: 0 40px;
+  border-radius: 200px / 90px;
+  background: radial-gradient(ellipse at 50% 40%, #3f6b3a, #22401f 75%);
+  box-shadow:
+    inset 0 0 0 10px #5a3a22,
+    inset 0 0 0 13px #c9a227,
+    inset 0 0 60px rgba(0, 0, 0, 0.55),
+    0 18px 40px rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding: 22px 48px;
+}
+
+.fl-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(201, 162, 39, 0.45);
+  background: rgba(10, 25, 8, 0.25);
+}
+
+.fl-area--start {
+  padding: 12px 30px 16px;
+}
+
+.fl-area--rules {
+  border-color: #c98a2a;
+  background: rgba(168, 107, 16, 0.14);
+}
+
+.fl-area--goal {
+  border-color: #d46a55;
+  background: rgba(184, 50, 31, 0.12);
+}
+
+.fl-area__label {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #f3e6c8;
+}
+
+.fl-area--rules .fl-area__label {
+  color: #f0b456;
+}
+
+.fl-area--goal .fl-area__label {
+  color: #f08a76;
+}
+
+.fl-area__note {
+  font-size: 15px;
+  font-style: italic;
+  color: #e8d9b5;
+}
+
+.fl-area__cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  max-width: 560px;
+}
+
+/* Four or more New Rules: smaller cards, at most four to a row. */
+.fl-area__cards--many {
+  max-width: calc(var(--fl-rule-many-w) * 4 + 30px);
+}
+
+.fl-area__empty {
+  width: var(--fl-goal-w);
+  height: calc(var(--fl-goal-w) * 1.4);
+  border-radius: 9px;
+  border: 2px dashed rgba(240, 138, 118, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  text-align: center;
+  font-style: italic;
+  font-size: 16px;
+  color: #f3e6c8;
+}
+
+.fl-piles {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.fl-pile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+}
+
+.fl-pile .fl-card-back {
+  box-shadow: 3px 3px 0 #1a0f08, 6px 6px 0 #1a0f08;
+}
+
+.fl-pile__empty {
+  width: var(--fl-pile-w);
+  height: calc(var(--fl-pile-w) * 1.4);
+  border-radius: 8px;
+  border: 2px dashed rgba(243, 230, 200, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-style: italic;
+  font-size: 15px;
+}
+
+/* Turn bar */
+.fl-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  font-size: 18px;
+}
+
+.fl-status__who {
+  font-family: 'IM Fell English', Georgia, 'Times New Roman', serif;
+  font-size: 24px;
+  color: #f3e6c8;
+}
+
+.fl-status__who--mine {
+  color: #e6c45a;
+}
+
+.fl-pill {
+  padding: 6px 14px;
+  border: 1px solid #6b4a2e;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.fl-pill--limit {
+  border-color: #8a6a3e;
+  background: rgba(58, 37, 22, 0.6);
+}
+
+.fl-turn-btn {
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1px solid #c9a227;
+  background: #3a2516;
+  color: #f3e6c8;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fl-turn-btn:hover:not(:disabled) {
+  background: #4a311d;
+}
+
+.fl-turn-btn--end {
+  border-color: transparent;
+  background: #c9a227;
+  color: #2a1a10;
+}
+
+.fl-turn-btn--end:hover:not(:disabled) {
+  background: #d8b43a;
+}
+
+.fl-turn-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* My row: in play, hand, log */
+.fl-table__mine {
+  display: flex;
+  gap: 22px;
+  align-items: flex-end;
+  min-height: 250px;
+}
+
+.fl-label {
+  font-size: 15px;
+  color: #d9c49a;
+}
+
+.fl-muted {
+  margin: 0;
+  font-size: 15px;
+  font-style: italic;
+  color: #d9c49a;
+}
+
+.fl-inplay {
+  flex: none;
+  width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-self: flex-end;
+  padding-bottom: 12px;
+}
+
+.fl-hand {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  padding: 26px 12px 18px;
+}
+
+.fl-hand__slot {
+  position: relative;
+  margin: 0 -8px;
+  transform: translateY(var(--drop, 0)) rotate(var(--tilt, 0deg));
+  transform-origin: 50% 120%;
+  transition: transform 140ms ease;
+}
+
+.fl-hand__slot:hover,
+.fl-hand__slot:focus-within {
+  z-index: 5;
+  transform: translateY(calc(var(--drop, 0px) - 14px)) rotate(var(--tilt, 0deg));
+}
+
+/* The slot lifts the card, so the card itself does not jump as well. */
+.fl-hand__slot button.fl-card:hover:not([aria-disabled='true']),
+.fl-hand__slot button.fl-card:focus-visible:not([aria-disabled='true']) {
+  transform: none;
+}
+
+.fl-log {
+  flex: none;
+  width: 250px;
+  height: 226px;
+  overflow-y: auto;
+  border-radius: 10px;
+  background: rgba(20, 12, 6, 0.72);
+  border: 1px solid #6b4a2e;
+  padding: 0 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 15px;
+  line-height: 1.3;
+  color: #e8d9b5;
+}
+
+.fl-log__title {
+  position: sticky;
+  top: 0;
+  margin: 0;
+  padding: 10px 0 4px;
+  background: #1d130b;
+  font-family: 'IM Fell English', Georgia, 'Times New Roman', serif;
+  font-weight: 400;
+  font-size: 19px;
+  color: #e6c45a;
+}
+
+.fl-log__line {
+  margin: 0;
+}
+
+.fl-log__line--private {
+  font-style: italic;
+}
+
+.fl-log__player {
+  color: #e6c45a;
+}
+
+.fl-table__prompt:empty,
+.fl-table__overlay:empty {
+  display: none;
+}
+
+/* Zoom */
+.fl-zoom {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(12, 7, 3, 0.78);
+  overflow-y: auto;
+}
+
+.fl-zoom__box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-height: 100%;
+}
+
+.fl-zoom__title {
+  /* The card shows its own title; this heading names the dialog for screen readers. */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.fl-zoom__reason {
+  margin: 0;
+  font-size: 17px;
+  font-style: italic;
+  color: #f3e6c8;
+}
+
+.fl-zoom__actions {
+  display: flex;
+  gap: 12px;
+}
+
+/* Tablets and small laptops */
+@media (max-width: 1100px) {
+  .fl-table {
+    --fl-basic-big-w: 140px;
+    --fl-charter-w: 100px;
+    --fl-rule-w: 108px;
+    --fl-rule-many-w: 92px;
+    --fl-goal-w: 140px;
+    --fl-goal2-w: 120px;
+    --fl-hand-w: 124px;
+    padding: 14px 16px;
+  }
+
+  .fl-felt {
+    margin: 0;
+    padding: 24px 36px;
+  }
+
+  .fl-table__mine {
+    flex-wrap: wrap;
+  }
+
+  .fl-hand {
+    order: -1;
+    flex-basis: 100%;
+  }
+
+  .fl-inplay,
+  .fl-log {
+    flex: 1 1 240px;
+    width: auto;
+  }
+}
+
+/* Phones: everything stacks; the hand scrolls sideways. */
+@media (max-width: 640px) {
+  .fl-table {
+    --fl-basic-big-w: 112px;
+    --fl-charter-w: 104px;
+    --fl-rule-w: 92px;
+    --fl-rule-many-w: 84px;
+    --fl-goal-w: 104px;
+    --fl-goal2-w: 92px;
+    --fl-pile-w: 64px;
+    --fl-hand-w: 112px;
+    padding: 10px;
+    gap: 10px;
+  }
+
+  .fl-table__title {
+    font-size: 28px;
+  }
+
+  .fl-opponents {
+    gap: 10px 20px;
+    justify-content: flex-start;
+  }
+
+  .fl-opponent__badge {
+    width: 44px;
+    height: 44px;
+    font-size: 22px;
+  }
+
+  .fl-opponent__name {
+    font-size: 18px;
+  }
+
+  .fl-felt {
+    min-height: 0;
+    border-radius: 36px;
+    padding: 20px 14px;
+    gap: 10px;
+  }
+
+  .fl-area {
+    padding: 8px;
+  }
+
+  .fl-area__empty {
+    font-size: 13px;
+    padding: 8px;
+  }
+
+  .fl-status {
+    font-size: 16px;
+    gap: 8px;
+  }
+
+  .fl-status__who {
+    flex-basis: 100%;
+    text-align: center;
+  }
+
+  .fl-pill {
+    padding: 4px 10px;
+  }
+
+  .fl-hand {
+    justify-content: flex-start;
+    overflow-x: auto;
+    padding: 26px 24px 12px;
+  }
+
+  .fl-hand__slot {
+    flex: none;
+    margin: 0 -4px;
+  }
+
+  .fl-zoom .fl-card--large,
+  .fl-zoom .fl-card__rules {
+    --w: min(300px, calc(100vw - 48px)) !important;
+  }
+}

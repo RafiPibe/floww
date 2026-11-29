@@ -8,7 +8,7 @@ vi.mock('../../src/cards/art.ts', () => ({
   artFor: (id: string) => artState.urls[id] ?? null,
 }));
 
-import { FACES } from '../../src/cards/faces.ts';
+import { FACES, wheelFace } from '../../src/cards/faces.ts';
 import { ICONS } from '../../src/cards/icons.ts';
 import { Card, CardBack } from '../../src/cards/Card.tsx';
 import { typeColor, typeTextColor } from '../../src/theme.ts';
@@ -189,5 +189,41 @@ describe('Card component', () => {
     const btn = screen.getByRole('button', { name: 'Small Keep, New Rule' });
     expect(within(btn).getByText('New Rule')).toBeInTheDocument();
     expect(screen.getByTestId('card-back')).toBeInTheDocument();
+  });
+});
+
+describe("Fortune's Wheel on card faces", () => {
+  test('wheelFace raises numerals on New Rules and Actions only', () => {
+    expect(wheelFace('r-muster-two').badge).toBe('3');
+    expect(wheelFace('r-muster-two').text).toEqual([{ t: 'Draw 3' }]);
+    expect(wheelFace('r-lean-winter').badge).toBe('1');
+    expect(wheelFace('r-royal-favor').badge).toBe('+2');
+    expect(wheelFace('r-tavern-night').text.map(p => p.t).join('')).toContain('draw +2, play +2');
+    expect(wheelFace('r-deeds-unbound').badge).toBe('All');
+    expect(wheelFace('a-royal-bounty').text).toEqual([{ t: 'Draw 4, play 3, discard the rest' }]);
+    expect(wheelFace('r-small-keep').text).toEqual([{ t: 'Keeper', type: 'keeper' }, { t: ' limit 3' }]);
+    // The wheel never raises itself, and words, the Basic Rules and Goals stay as printed.
+    expect(wheelFace('r-fortunes-wheel')).toEqual(FACES['r-fortunes-wheel']);
+    expect(wheelFace('a-feast-for-all')).toEqual(FACES['a-feast-for-all']);
+    expect(wheelFace('basic-rules')).toEqual(FACES['basic-rules']);
+    expect(wheelFace('g-dragons-hoard')).toEqual(FACES['g-dragons-hoard']);
+  });
+
+  test('Card with wheel shows raised badge, face text and rules text', () => {
+    const { unmount } = render(<Card id="r-muster-two" size="large" wheel />);
+    expect(screen.getByText('3', { selector: '[data-badge]' })).toBeInTheDocument();
+    expect(screen.getByText('Draw 3')).toBeInTheDocument();
+    expect(screen.getByText(/draw 3 cards\. Replaces any other Muster rule\./)).toBeInTheDocument();
+    unmount();
+    render(<Card id="r-muster-two" size="hand" />);
+    expect(screen.getByText('2', { selector: '[data-badge]' })).toBeInTheDocument();
+    expect(screen.getByText('Draw 2')).toBeInTheDocument();
+  });
+
+  test('Card with wheel leaves the Basic Rules and Goals alone', () => {
+    render(<><Card id="basic-rules" size="large" wheel /><Card id="g-dragons-hoard" size="hand" wheel /></>);
+    expect(screen.getByText('Draw 1, Play 1')).toBeInTheDocument();
+    expect(screen.getByText(CARDS['basic-rules']!.text)).toBeInTheDocument();
+    expect(screen.getByText('5', { selector: '[data-badge]' })).toBeInTheDocument();
   });
 });

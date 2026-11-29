@@ -1,0 +1,320 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+const mocks = vi.hoisted(() => ({
+  callFunction: vi.fn(),
+  subscribeGame: vi.fn(),
+  stopGame: vi.fn(),
+  reloadGame: vi.fn(),
+}));
+
+vi.mock('../../src/lib/supabase.ts', () => ({
+  supabaseConfigError: null,
+  supabase: {},
+  ensureSignedIn: () => Promise.resolve('me'),
+}));
+vi.mock('../../src/lib/api.ts', async () => {
+  const actual = await vi.importActual<typeof import('../../src/lib/api.ts')>('../../src/lib/api.ts');
+  return { ...actual, callFunction: mocks.callFunction };
+});
+vi.mock('../../src/lib/realtime.ts', () => ({
+  subscribeGame: mocks.subscribeGame,
+  reloadGame: mocks.reloadGame,
+}));
+
+import { Table } from '../../src/screens/Table.tsx';
+import { sessionStore } from '../../src/state/session.ts';
+import type { PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
+import { GAME_ID, MID_LOG, ROOM_ID, midView, startView } from './tableFixtures.ts';
+
+const STALE = 'Someone moved first. The table is updated.';
+
+function seed(view: PlayerView) {
+  const s = sessionStore.getState();
+  s.reset();
+  s.setUser('me');
+  s.applyRoom({
+    id: ROOM_ID, code: 'KNGHT', host_id: 'me', status: 'playing', settings: { turnTimerMs: null },
+    current_game_id: GAME_ID, created_at: new Date(0).toISOString(),
+  });
+  s.setGame(GAME_ID);
+  s.applyView({ game_id: GAME_ID, user_id: 'me', view, version: view.version });
+  sessionStore.setState({ log: MID_LOG });
+}
+
+/** Replaces the view in the store, as a realtime update would. */
+function update(view: PlayerView) {
+  act(() => {
+    sessionStore.getState().applyView({ game_id: GAME_ID, user_id: 'me', view, version: view.version });
+  });
+}
+
+const hand = () => screen.getByRole('region', { name: 'Your hand' });
+const handCard = (name: RegExp) => within(hand()).getByRole('button', { name });
+const felt = () => screen.getByRole('region', { name: 'Table' });
+
+beforeEach(() => {
+  mocks.callFunction.mockReset().mockResolvedValue({ ok: true, data: { version: 99 } });
+  mocks.subscribeGame.mockReset().mockReturnValue(mocks.stopGame);
+  mocks.stopGame.mockReset();
+  mocks.reloadGame.mockReset().mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  cleanup();
+  sessionStore.getState().reset();
+});
+
+describe('Table layout', () => {
+  it('at game start shows the Basic Rules alone in the middle and no Goal yet', () => {
+    seed(startView());
+    render(<Table />);
+    const rules = within(felt()).getByRole('region', { name: 'The Rules' });
+    expect(within(rules).getByText('Basic Rules', { selector: '.fl-card__title' })).toBeInTheDocument();
+    expect(within(felt()).queryByRole('region', { name: 'Charter' })).toBeNull();
+    expect(within(felt()).queryByRole('region', { name: 'New Rules' })).toBeNull();
+    const goal = within(felt()).getByRole('region', { name: 'Goal' });
+    expect(goal).toHaveTextContent('No Goal yet');
+    expect(within(felt()).getByText('Deck 91')).toBeInTheDocument();
+  });
+
+  it('mid-game shows Charter, New Rules, Goal, deck and discard, opponents, my in-play and the log', () => {
+    seed(midView());
+    render(<Table />);
+    const charter = within(felt()).getByRole('region', { name: 'Charter' });
+    expect(within(charter).getByText('Basic Rules', { selector: '.fl-card__title' })).toBeInTheDocument();
+    const rules = within(felt()).getByRole('region', { name: 'New Rules' });
+    expect(within(rules).getByText('Muster Two')).toBeInTheDocument();
+    expect(within(rules).getByText('Small Keep')).toBeInTheDocument();
+    const goal = within(felt()).getByRole('region', { name: 'Goal' });
+    expect(within(goal).getByText('The Feast')).toBeInTheDocument();
+    expect(goal).not.toHaveTextContent('No Goal yet');
+    expect(within(felt()).getByText('Deck 61')).toBeInTheDocument();
+    const discard = within(felt()).getByRole('region', { name: 'Discard' });
+    expect(within(discard).getByText('Pillage')).toBeInTheDocument();
+
+    const others = screen.getByRole('region', { name: 'Other players' });
+    const ben = within(others).getByRole('group', { name: /Ben/ });
+    expect(ben).toHaveTextContent('3 cards');
+    expect(within(ben).getByRole('button', { name: 'Torch, Keeper' })).toBeInTheDocument();
+    expect(within(ben).getByRole('button', { name: 'Sword, Keeper' })).toBeInTheDocument();
+    expect(within(others).queryByRole('group', { name: /Ana/ })).toBeNull();
+
+    const mine = screen.getByRole('region', { name: 'In front of you' });
+    expect(within(mine).getByRole('button', { name: 'Ale, Keeper' })).toBeInTheDocument();
+    expect(within(mine).getByRole('button', { name: 'Plague, Creeper' })).toBeInTheDocument();
+
+    const log = screen.getByRole('log', { name: 'Game log' });
+    const pillage = within(log).getByText('Pillage');
+    expect(pillage.tagName).toBe('STRONG');
+    expect(pillage).toHaveAttribute('data-type', 'action');
+    expect(within(log).getAllByText('Ben')[0]).toHaveAttribute('data-player', '');
+  });
+
+  it('shows two Goals side by side with Double Quest', () => {
+    seed(midView({ rules: ['r-double-quest'], goals: ['g-the-feast', 'g-charge'] }));
+    render(<Table />);
+    const goal = within(felt()).getByRole('region', { name: 'Goals' });
+    expect(within(goal).getByText('The Feast')).toBeInTheDocument();
+    expect(within(goal).getByText('Charge!')).toBeInTheDocument();
+  });
+
+  it('status bar numbers come from the view', () => {
+    seed(midView({ turn: { ...midView().turn, plays: 2, playLimit: 'all', drawCount: 3 }, limits: { hand: 1, keeper: 2 } }));
+    render(<Table />);
+    const bar = screen.getByRole('region', { name: 'Turn' });
+    expect(bar).toHaveTextContent('Your turn');
+    expect(within(bar).getByText('Draw 3')).toBeInTheDocument();
+    expect(within(bar).getByText('Play All')).toBeInTheDocument();
+    expect(within(bar).getByText('Played 2 of All')).toBeInTheDocument();
+    expect(within(bar).getByText('Hand limit 1')).toBeInTheDocument();
+    expect(within(bar).getByText('Keeper limit 2')).toBeInTheDocument();
+  });
+
+  it("names whose turn it is when it is not mine", () => {
+    seed(midView({ turn: { ...midView().turn, player: 'ben' }, hints: { playable: [], canEndTurn: false, mustPlayRandom: false, usable: [] } }));
+    render(<Table />);
+    expect(screen.getByRole('region', { name: 'Turn' })).toHaveTextContent("Ben's turn");
+    expect(screen.queryByRole('button', { name: 'End turn' })).toBeNull();
+  });
+
+  it("raises numerals on cards while Fortune's Wheel is in play", () => {
+    seed(midView({ rules: ['r-fortunes-wheel', 'r-muster-two'] }));
+    render(<Table />);
+    const deeds = handCard(/Two Deeds/);
+    expect(within(deeds).getByText('3', { selector: '[data-badge]' })).toBeInTheDocument();
+    expect(within(deeds).getByText('Play 3')).toBeInTheDocument();
+    const rules = within(felt()).getByRole('region', { name: 'New Rules' });
+    expect(within(rules).getByText('Draw 3')).toBeInTheDocument();
+  });
+
+  it('subscribes to the game and stops on unmount', () => {
+    seed(midView());
+    const { unmount } = render(<Table />);
+    expect(mocks.subscribeGame).toHaveBeenCalledWith(GAME_ID);
+    unmount();
+    expect(mocks.stopGame).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Turn actions', () => {
+  it('Enter on a playable card plays it with expectedVersion', async () => {
+    seed(midView());
+    const user = userEvent.setup();
+    render(<Table />);
+    handCard(/Bread/).focus();
+    await user.keyboard('{Enter}');
+    expect(mocks.callFunction).toHaveBeenCalledTimes(1);
+    expect(mocks.callFunction).toHaveBeenCalledWith('play-move', {
+      roomId: ROOM_ID, expectedVersion: 17, move: { type: 'play', card: 'k-bread' },
+    });
+  });
+
+  it('clicking a card opens it large, and Play in the zoom plays it', async () => {
+    seed(midView());
+    const user = userEvent.setup();
+    render(<Table />);
+    await user.click(handCard(/Fair Trade/));
+    const dialog = screen.getByRole('dialog', { name: 'Fair Trade' });
+    expect(dialog).toHaveTextContent('Swap one of your Keepers');
+    await user.click(within(dialog).getByRole('button', { name: 'Play Fair Trade' }));
+    expect(mocks.callFunction).toHaveBeenCalledWith('play-move', {
+      roomId: ROOM_ID, expectedVersion: 17, move: { type: 'play', card: 'a-fair-trade' },
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('Tab moves through the hand', async () => {
+    seed(midView());
+    const user = userEvent.setup();
+    render(<Table />);
+    handCard(/Bread/).focus();
+    await user.tab();
+    expect(handCard(/Fair Trade/)).toHaveFocus();
+    await user.tab();
+    expect(handCard(/Lute/)).toHaveFocus();
+  });
+
+  it('a card not in hints.playable is disabled with the reason from the view', async () => {
+    const base = midView();
+    const none = { playable: [], canEndTurn: false, mustPlayRandom: false, usable: [] };
+    const user = userEvent.setup();
+
+    seed(midView({ turn: { ...base.turn, player: 'ben' }, hints: none }));
+    const { unmount } = render(<Table />);
+    expect(handCard(/Bread/)).toHaveAttribute('aria-disabled', 'true');
+    expect(handCard(/Bread/)).toHaveAccessibleDescription('Not your turn');
+    handCard(/Bread/).focus();
+    await user.keyboard('{Enter}');
+    expect(mocks.callFunction).not.toHaveBeenCalled();
+
+    update(midView({ version: 18, hints: none, waitingOn: ['cara'] }));
+    expect(handCard(/Bread/)).toHaveAccessibleDescription('Answer the open choice first');
+
+    update(midView({ version: 19, hints: { ...none, mustPlayRandom: true } }));
+    expect(handCard(/Bread/)).toHaveAccessibleDescription('Play a random card first (Blindfolded Joust)');
+
+    update(midView({ version: 20, hints: { ...none, canEndTurn: true }, turn: { ...base.turn, plays: 1 } }));
+    expect(handCard(/Bread/)).toHaveAccessibleDescription('No plays left');
+
+    update(midView({ version: 21, hints: { ...none, playable: ['k-lute'] } }));
+    expect(handCard(/Lute/)).not.toHaveAttribute('aria-disabled');
+    expect(handCard(/Bread/)).toHaveAccessibleDescription('No plays left');
+    unmount();
+  });
+
+  it('End turn, Play a random card and rule buttons follow the hints', async () => {
+    const user = userEvent.setup();
+    seed(midView({ hints: { playable: [], canEndTurn: false, mustPlayRandom: false, usable: [] } }));
+    render(<Table />);
+    expect(screen.getByRole('button', { name: 'End turn' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Play a random card' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Barter/ })).toBeNull();
+
+    update(midView({
+      version: 18,
+      rules: ['r-barter', 'r-wandering-bard', 'r-fortune-teller', 'r-blindfolded-joust'],
+      hints: { playable: [], canEndTurn: true, mustPlayRandom: true, usable: ['barter', 'wandering-bard', 'fortune-teller'] },
+    }));
+    await user.click(screen.getByRole('button', { name: 'End turn' }));
+    expect(mocks.callFunction).toHaveBeenLastCalledWith('play-move', { roomId: ROOM_ID, expectedVersion: 18, move: { type: 'end-turn' } });
+    await user.click(screen.getByRole('button', { name: 'Play a random card' }));
+    expect(mocks.callFunction).toHaveBeenLastCalledWith('play-move', { roomId: ROOM_ID, expectedVersion: 18, move: { type: 'play-random' } });
+    await user.click(screen.getByRole('button', { name: 'Use Barter' }));
+    expect(mocks.callFunction).toHaveBeenLastCalledWith('play-move', { roomId: ROOM_ID, expectedVersion: 18, move: { type: 'use', rule: 'barter' } });
+    await user.click(screen.getByRole('button', { name: 'Use Wandering Bard' }));
+    expect(mocks.callFunction).toHaveBeenLastCalledWith('play-move', { roomId: ROOM_ID, expectedVersion: 18, move: { type: 'use', rule: 'wandering-bard' } });
+    await user.click(screen.getByRole('button', { name: 'Use Fortune Teller' }));
+    expect(mocks.callFunction).toHaveBeenLastCalledWith('play-move', { roomId: ROOM_ID, expectedVersion: 18, move: { type: 'use', rule: 'fortune-teller' } });
+  });
+
+  it('a 409 reloads the view, shows the notice and keeps the hand usable', async () => {
+    seed(midView());
+    mocks.callFunction.mockResolvedValueOnce({ ok: false, error: 'stale-version', status: 409 });
+    mocks.reloadGame.mockImplementation(async () => {
+      sessionStore.getState().applyView({ game_id: GAME_ID, user_id: 'me', view: midView({ version: 20 }), version: 20 });
+    });
+    const user = userEvent.setup();
+    render(<Table />);
+    handCard(/Bread/).focus();
+    await user.keyboard('{Enter}');
+    expect(mocks.reloadGame).toHaveBeenCalledWith(GAME_ID);
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(STALE));
+
+    handCard(/Lute/).focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(mocks.callFunction).toHaveBeenLastCalledWith('play-move', {
+        roomId: ROOM_ID, expectedVersion: 20, move: { type: 'play', card: 'k-lute' },
+      }),
+    );
+  });
+
+  it('other errors show their friendly sentence', async () => {
+    seed(midView());
+    mocks.callFunction.mockResolvedValueOnce({ ok: false, error: 'no-plays-left', status: 400 });
+    const user = userEvent.setup();
+    render(<Table />);
+    handCard(/Bread/).focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('You have no plays left this turn.'));
+    expect(mocks.reloadGame).not.toHaveBeenCalled();
+  });
+});
+
+describe('Card zoom', () => {
+  it('Space opens any card large, Escape closes it and returns focus', async () => {
+    seed(midView());
+    const user = userEvent.setup();
+    render(<Table />);
+    const lute = handCard(/Lute/);
+    lute.focus();
+    await user.keyboard(' ');
+    const dialog = screen.getByRole('dialog', { name: 'Lute' });
+    expect(dialog).toHaveTextContent('Knows four songs');
+    expect(mocks.callFunction).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(lute).toHaveFocus();
+  });
+
+  it('opens felt cards, chips and disabled hand cards too', async () => {
+    seed(midView({ turn: { ...midView().turn, player: 'ben' }, hints: { playable: [], canEndTurn: false, mustPlayRandom: false, usable: [] } }));
+    const user = userEvent.setup();
+    render(<Table />);
+    await user.click(within(felt()).getByRole('button', { name: /Muster Two/ }));
+    expect(screen.getByRole('dialog', { name: 'Muster Two' })).toHaveTextContent('draw 2 cards');
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Torch, Keeper' }));
+    expect(screen.getByRole('dialog', { name: 'Torch' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    await user.click(handCard(/Bread/));
+    const dialog = screen.getByRole('dialog', { name: 'Bread' });
+    expect(within(dialog).queryByRole('button', { name: /Play Bread/ })).toBeNull();
+    expect(dialog).toHaveTextContent('Not your turn');
+  });
+});

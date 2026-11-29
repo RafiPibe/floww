@@ -128,3 +128,30 @@ export function faceOf(id: CardId): Face {
   if (!f) throw new Error(`unknown card id: ${id}`);
   return f;
 }
+
+const WHEEL_ID: CardId = 'r-fortunes-wheel';
+
+/** True for cards whose printed numerals Fortune's Wheel raises: other New Rules and all Actions (design 6.5). */
+export function wheelRaises(id: CardId): boolean {
+  const type = CARDS[id]?.type;
+  return id !== WHEEL_ID && (type === 'rule' || type === 'action');
+}
+
+/** Adds one to every numeral in a text. Words such as "one" or "half" never change. */
+export function raiseNumerals(text: string): string {
+  return text.replace(/\d+/g, n => String(Number(n) + 1));
+}
+
+/**
+ * The face as it reads while Fortune's Wheel is in play: numerals in the badge and the short text count one
+ * higher on other New Rules and on Actions. Every other face is returned unchanged.
+ */
+export function wheelFace(id: CardId): Face {
+  const face = faceOf(id);
+  if (!wheelRaises(id)) return face;
+  return {
+    ...face,
+    badge: face.badge === undefined ? undefined : raiseNumerals(face.badge),
+    text: face.text.map(p => ({ ...p, t: raiseNumerals(p.t) })),
+  };
+}

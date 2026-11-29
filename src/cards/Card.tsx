@@ -3,7 +3,7 @@ import { CARDS } from '../../supabase/functions/_shared/rules/cards/index.ts';
 import type { CardId, CardType } from '../../supabase/functions/_shared/rules/types.ts';
 import { typeColor, typeLabel, typeTextColor } from '../theme.ts';
 import { ICONS, type IconKey } from './icons.ts';
-import { faceOf, type Face } from './faces.ts';
+import { faceOf, raiseNumerals, wheelFace, wheelRaises, type Face } from './faces.ts';
 import { artFor } from './art.ts';
 import './card.css';
 
@@ -24,6 +24,8 @@ export interface CardProps {
   disabledReason?: string;
   className?: string;
   style?: CSSProperties;
+  /** True while Fortune's Wheel is in play: numerals on other New Rules and on Actions show one higher. */
+  wheel?: boolean;
 }
 
 export function Icon({ k, color, size, strokeWidth = 2.6 }: { k: IconKey; color: string; size: number; strokeWidth?: number }) {
@@ -86,11 +88,11 @@ function ArtBox({ id, face, type, width }: { id: CardId; face: Face; type: CardT
   );
 }
 
-export function Card({ id, size, onActivate, disabledReason, className, style }: CardProps) {
+export function Card({ id, size, onActivate, disabledReason, className, style, wheel = false }: CardProps) {
   const tipId = useId();
   const def = CARDS[id];
   if (!def) throw new Error(`unknown card id: ${id}`);
-  const face = faceOf(id);
+  const face = wheel ? wheelFace(id) : faceOf(id);
   const disabled = disabledReason !== undefined && disabledReason !== '';
   const interactive = onActivate !== undefined || disabled;
 
@@ -149,7 +151,7 @@ export function Card({ id, size, onActivate, disabledReason, className, style }:
   }
 
   const rules = size === 'large'
-    ? <p className="fl-card__rules" style={{ '--w': `${WIDTH.large}px` } as CSSProperties}>{def.text}</p>
+    ? <p className="fl-card__rules" style={{ '--w': `${WIDTH.large}px` } as CSSProperties}>{wheel && wheelRaises(id) ? raiseNumerals(def.text) : def.text}</p>
     : null;
 
   if (!disabled && !rules) return body;

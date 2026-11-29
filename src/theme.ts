@@ -52,3 +52,18 @@ export const fonts = {
 } as const;
 
 export const theme = { colors, fonts, typeColor, typeTextColor, typeLabel } as const;
+
+// Type colors for words on the dark wood and felt (the game log, labels): light tints of the type colors that
+// reach 4.5:1 on the darkest table backgrounds. The word is always written too, so color is never alone.
+const TYPE_COLORS_ON_DARK: Record<CardType, string> = {
+  keeper: '#9CCB8C',
+  creeper: '#C9A8DE',
+  goal: '#F08A76',
+  rule: '#F0B456',
+  action: '#8FB3E8',
+  basic: '#F3E6C8',
+};
+
+export function typeColorOnDark(type: CardType): string {
+  return TYPE_COLORS_ON_DARK[type];
+}
