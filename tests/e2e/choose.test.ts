@@ -1,6 +1,6 @@
 // The end-to-end loop's choices, without a browser.
 import { describe, expect, it } from 'vitest';
-import { nextAction, pickActor, planAnswer, turnKey, type PromptShape, type Snap } from './choose.ts';
+import { countStall, nextAction, pickActor, planAnswer, turnKey, type PromptShape, type Snap } from './choose.ts';
 
 function snap(over: Partial<Snap> = {}): Snap {
   return {
@@ -84,5 +84,16 @@ describe('planAnswer', () => {
       { click: 'option', index: 1 },
       { click: 'target', index: 1 },
     ]);
+  });
+});
+
+describe('countStall', () => {
+  it('resets on a move that went through', () => {
+    expect(countStall(4, true, 6)).toEqual({ stalls: 0, giveUp: false });
+  });
+  it('counts moves that changed nothing or threw, and gives up at the limit', () => {
+    expect(countStall(0, false, 6)).toEqual({ stalls: 1, giveUp: false });
+    expect(countStall(4, false, 6)).toEqual({ stalls: 5, giveUp: false });
+    expect(countStall(5, false, 6)).toEqual({ stalls: 6, giveUp: true });
   });
 });

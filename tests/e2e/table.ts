@@ -103,12 +103,21 @@ export async function playFirstCard(page: Page, withZoom: boolean): Promise<stri
   return `play ${title} (zoom)`;
 }
 
-/** Makes one move of the given kind. Returns a line for the move log. */
-export async function act(page: Page, action: Action, attempt: number): Promise<string> {
+/** Closes a leftover card zoom and dismisses a leftover notice, before a move. */
+export async function prepare(page: Page): Promise<void> {
   // A leftover card zoom or notice from an earlier step would get in the way or hide the result.
   if (await page.locator('.fl-zoom__box').isVisible()) await page.keyboard.press('Escape');
   const dismiss = page.locator('.fl-notice').getByRole('button', { name: 'Dismiss' });
   if (await dismiss.isVisible()) await dismiss.click();
+}
+
+/** The notice line's text now (without its close mark), or null when there is none. */
+export async function noticeText(page: Page): Promise<string | null> {
+  return (await readSnap(page))?.notice ?? null;
+}
+
+/** Makes one move of the given kind (call prepare first). Returns a line for the move log. */
+export async function act(page: Page, action: Action, attempt: number): Promise<string> {
   switch (action) {
     case 'answer':
       return answerPrompt(page);
@@ -124,19 +133,25 @@ export async function act(page: Page, action: Action, attempt: number): Promise<
 }
 
 /**
- * Waits until the page shows a newer view than `version`, leaves the table, or shows a notice once no move
- * is in flight (the server refused the move). Returns true when the view moved on.
+ * Waits until the page shows a newer view than `version`, leaves the table, or, once no move is in flight,
+ * shows a notice whose text differs from `noticeBefore` (the server refused the move; a notice that was
+ * already there does not count). Returns true when the view moved on.
  */
-export async function waitForMove(page: Page, version: number, timeout: number): Promise<boolean> {
+export async function waitForMove(page: Page, version: number, noticeBefore: string | null, timeout: number): Promise<boolean> {
   try {
     await page.waitForFunction(
-      (v) => {
+      ({ v, before }) => {
         const t = document.querySelector<HTMLElement>('main[data-testid="table"]');
         if (!t || !t.dataset.version) return true;
         if (Number(t.dataset.version) > v) return true;
-        return !document.querySelector('.fl-status[aria-busy="true"]') && !!document.querySelector('.fl-notice');
+        if (document.querySelector('.fl-status[aria-busy="true"]')) return false;
+        const n = document.querySelector('.fl-notice');
+        if (!n) return false;
+        // The same text as snapInPage reads: the line without its close mark.
+        const text = (n.textContent ?? '').replace(/\s*×\s*$/, '').trim();
+        return text !== before;
       },
-      version,
+      { v: version, before: noticeBefore },
       { timeout },
     );
   } catch {

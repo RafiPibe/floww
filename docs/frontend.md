@@ -15,16 +15,21 @@ and Ben must see her as gone; Ana and Ben play on to 10 turn changes or the end 
 both leave, so no room stays live. A game that ends before the reload or the leave has been tried is
 followed by a rematch.
 
+Every player's browser context asks for reduced motion, so the End screen comes at once and nothing moves
+under a click. The card flights and the win rise are therefore not exercised in the live run (the unit
+tests cover them).
+
 The test cannot run in a container without network access to `*.supabase.co`; run it on your computer.
 
 ### Run it
 
 ```sh
-cd ~/Documents/Le\ Projects/floww-repo && git pull && npm install && npx playwright install chromium && npm run e2e
+cd "$HOME/Documents/Le Projects/floww-repo" && git pull && npm install && npx playwright install chromium && npm run e2e
 ```
 
-`npx playwright install chromium` downloads Playwright's own Chromium; it is needed once per Playwright
-version. After that, `npm run e2e` is enough.
+`git pull` brings in the test only when the `frontend` branch is checked out (`git checkout frontend`
+first if `git branch --show-current` names another branch). `npx playwright install chromium` downloads
+Playwright's own Chromium; it is needed once per Playwright version. After that, `npm run e2e` is enough.
 
 `npm run e2e` builds the app (`npm run build`), serves it with `vite preview` on port 4180 and runs the
 test (the layout checks use port 4178, so the two never collide). No `.env` file is needed: the Supabase
@@ -55,8 +60,8 @@ Common causes: "Nobody could move for 45 s" means no page showed a move to make;
 each page showed (screen, version, prompt, enabled buttons), which tells a page whose realtime stopped
 (an older version than the others) from a game state the loop does not handle. When the sign-in limit is
 used up, Ana's screenshot usually shows an error line on the Home screen and the room is never created.
-A layout problem is reported as a soft failure: the game still runs to the end, and the list of problems
-is in the failure message.
+The layout check is a soft assertion: the game still plays to the end, but any layout finding marks the
+run as failed, and the list of problems is in the failure message.
 
 ### Test hooks in the app
 

@@ -6,8 +6,8 @@
 // leaves so no room stays live. Run with `npm run e2e` (see docs/frontend.md, "End-to-end test").
 import { expect, test, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { layoutIssues } from '../layout/measure.ts';
-import { pickActor, turnKey, type Snap } from './choose.ts';
-import { act, hand, leaveRoom, liveTable, readSnap, settle, waitForMove } from './table.ts';
+import { countStall, pickActor, turnKey, type Snap } from './choose.ts';
+import { act, hand, leaveRoom, liveTable, noticeText, prepare, readSnap, settle, waitForMove } from './table.ts';
 
 /** Turn changes to play in all. Ben reloads after the first mark, Cara leaves after the second. */
 const RELOAD_AT = 3;
@@ -95,16 +95,26 @@ async function play(all: Player[], progress: Progress, goal: number): Promise<'t
     }
     const mover = players[pick.index]!;
     const before = snaps[pick.index]!.version;
-    const line = await act(mover.page, pick.action, stalls);
-    const moved = await waitForMove(mover.page, before, MOVE_MS);
+    // The page may change between the read above and a click (a prompt just closed, the hand just emptied,
+    // a button just went off), so a failed click counts as a stall and the loop reads the pages again.
+    let line: string;
+    let moved = false;
+    try {
+      await prepare(mover.page);
+      const noticeBefore = await noticeText(mover.page);
+      line = await act(mover.page, pick.action, stalls);
+      moved = await waitForMove(mover.page, before, noticeBefore, MOVE_MS);
+    } catch (e) {
+      line = `${pick.action} failed: ${(e instanceof Error ? e.message : String(e)).split('\n')[0]}`;
+    }
     const after = await readSnap(mover.page);
     progress.moves.push(
       `turn ${progress.turns} v${before} ${mover.name}: ${line}${moved ? '' : '; no change'}${after?.notice ? `; notice "${after.notice}"` : ''}`,
     );
-    if (moved) {
-      stalls = 0;
-      lastProgress = Date.now();
-    } else if (++stalls >= MAX_STALLS) {
+    const count = countStall(stalls, moved, MAX_STALLS);
+    stalls = count.stalls;
+    if (moved) lastProgress = Date.now();
+    if (count.giveUp) {
       throw new Error(`${MAX_STALLS} moves in a row changed nothing. Last: ${mover.name} ${line}. ${describe(players, snaps)}`);
     }
     if (progress.moves.length > 400) throw new Error('More than 400 moves without reaching the goal.');

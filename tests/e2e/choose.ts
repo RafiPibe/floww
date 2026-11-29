@@ -116,3 +116,13 @@ export function planAnswer(p: PromptShape): Step[] {
   for (const i of want) if (!p.pressed[i]) steps.push({ click: 'option', index: i });
   return steps;
 }
+
+/**
+ * Stall accounting after one move. A move that moved the view on resets the count; one that changed nothing
+ * or threw (the page changed between reading it and the click) adds one. giveUp is true at `max` in a row.
+ */
+export function countStall(stalls: number, moved: boolean, max: number): { stalls: number; giveUp: boolean } {
+  if (moved) return { stalls: 0, giveUp: false };
+  const next = stalls + 1;
+  return { stalls: next, giveUp: next >= max };
+}
