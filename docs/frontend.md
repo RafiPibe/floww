@@ -11,6 +11,7 @@
 5. `npm run layout` builds the app and checks each screen for layout problems in a browser.
 
 `npm run typecheck` checks the types. `npm run build` makes the production build in `dist`.
+`npm run build:check` does the same with the public Supabase values set, so chunk size checks include supabase-js.
 Node 22 or newer is needed.
 
 ## Environment variables

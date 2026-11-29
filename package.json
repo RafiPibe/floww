@@ -4,6 +4,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:check": "VITE_SUPABASE_URL=https://qwkosdxnppljktjxxpfl.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_W2vGXzb33zrbITWtevgaQw_RRhh1Vil vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests && tsc --noEmit -p tsconfig.web.json",
