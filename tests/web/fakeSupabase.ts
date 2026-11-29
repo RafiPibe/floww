@@ -1,5 +1,5 @@
 // A small stand-in for the supabase client module (src/lib/supabase.ts). It records queries, RPC calls,
-// channels and function calls, and lets a test emit realtime events and subscribe statuses.
+// channels and function calls, and lets a test emit realtime events, system messages and subscribe statuses.
 //
 // Channels follow realtime-js 2.119.2: channel(topic) returns any channel the socket still holds for that
 // topic, including one that is leaving; subscribe() only joins a closed channel (otherwise it ignores the
@@ -78,6 +78,17 @@ export class FakeChannel {
     this.presence = state;
     for (const h of this.handlers) {
       if (h.type === 'presence' && h.filter.event === 'sync') h.cb({});
+    }
+  }
+
+  /**
+   * Sends a 'system' message, as the server does once postgres_changes are ready:
+   * `{ extension: 'postgres_changes', status: 'ok', message: 'Subscribed to PostgreSQL', channel }`.
+   */
+  emitSystem(payload: Record<string, unknown> = {}): void {
+    const message = { extension: 'postgres_changes', status: 'ok', message: 'Subscribed to PostgreSQL', channel: this.name, ...payload };
+    for (const h of this.handlers) {
+      if (h.type === 'system') h.cb(message);
     }
   }
 

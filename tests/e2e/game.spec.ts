@@ -180,7 +180,7 @@ test('three players play a game against the live backend', async ({ browser }, i
         await p.page.getByRole('button', { name: 'Join', exact: true }).click();
         await expect(p.page.getByTestId('lobby')).toBeVisible({ timeout: 30_000 });
       }
-      await expect(ana.page.getByTestId('lobby').getByRole('listitem')).toHaveCount(3);
+      await expect(ana.page.getByTestId('lobby').getByRole('listitem')).toHaveCount(3, { timeout: 30_000 });
     });
 
     await test.step('Ana starts with the turn timer off', async () => {

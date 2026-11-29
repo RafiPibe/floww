@@ -1,6 +1,8 @@
 // Realtime subscriptions for the lobby (room, players, presence) and the game (my view, the log), plus the
 // current-room lookup after a reload. Every (re)subscribe re-selects the tables it listens to, because
-// events missed while disconnected are not replayed.
+// events missed while disconnected are not replayed. The server only starts sending postgres_changes a
+// moment after SUBSCRIBED, when it sends a 'system' message with status 'ok' for postgres_changes, so the
+// tables are re-selected again on that message: a change made in between would otherwise be lost.
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { ensureSignedIn, supabase } from './supabase.ts';
 import {
@@ -37,16 +39,33 @@ interface Topic {
   onSubscribed: () => void;
 }
 
+/**
+ * True for the system message that says the channel's postgres_changes are ready, for example
+ * `{ extension: 'postgres_changes', status: 'ok', message: 'Subscribed to PostgreSQL' }`. Without an
+ * extension field, the message text decides.
+ */
+export function isChangesReady(payload: unknown): boolean {
+  if (!payload || typeof payload !== 'object') return false;
+  const m = payload as { extension?: unknown; status?: unknown; message?: unknown };
+  if (m.status !== 'ok') return false;
+  if (typeof m.extension === 'string') return m.extension === 'postgres_changes';
+  return typeof m.message === 'string' && /postgres/i.test(m.message);
+}
+
 const topics = new Map<string, Topic>();
 /** Removals of a topic's last channel that the server has not confirmed yet. */
 const removing = new Map<string, Promise<unknown>>();
 
 /**
- * What a subscription builds on a new channel: its listeners, and what to do on SUBSCRIBED. `live` is true
- * while the channel still has a subscriber; listeners and re-selects check it before writing the store, so
- * a late event or a re-select still in flight after the last stop changes nothing.
+ * What a subscription builds on a new channel: its listeners, what to do on SUBSCRIBED, and the re-select
+ * to run when the server says postgres_changes are ready. `live` is true while the channel still has a
+ * subscriber; listeners and re-selects check it before writing the store, so a late event, a late system
+ * message or a re-select still in flight after the last stop changes nothing.
  */
-type Build = (me: string, live: () => boolean) => { channel: RealtimeChannel; onSubscribed: () => void };
+type Build = (
+  me: string,
+  live: () => boolean,
+) => { channel: RealtimeChannel; onSubscribed: () => void; onChangesReady: () => void };
 
 function acquire(topic: string, me: string, build: Build): Topic {
   const existing = topics.get(topic);
@@ -59,9 +78,12 @@ function acquire(topic: string, me: string, build: Build): Topic {
   const entry: Topic = { channel: null, users: 1, subscribed: false, onSubscribed: () => {} };
   const live = () => topics.get(topic) === entry;
   topics.set(topic, entry);
-  const { channel, onSubscribed } = build(me, live);
+  const { channel, onSubscribed, onChangesReady } = build(me, live);
   entry.channel = channel;
   entry.onSubscribed = onSubscribed;
+  channel.on('system', {}, (payload: unknown) => {
+    if (live() && isChangesReady(payload)) onChangesReady();
+  });
   channel.subscribe((status) => {
     entry.subscribed = status === 'SUBSCRIBED';
     if (entry.subscribed && live()) onSubscribed();
@@ -112,7 +134,22 @@ function managed(topic: string, build: Build): () => void {
   };
 }
 
-async function reselectLobby(roomId: string, live: () => boolean): Promise<void> {
+/**
+ * Lobby changes that arrive while a re-select is in flight. The re-select's snapshot can be older than
+ * such a change, so the change is applied again on top of the snapshot. Changes arrive in commit order, so
+ * replaying them in order ends in the same state they left.
+ */
+type Replays = Set<Array<() => void>>;
+
+/** Applies a lobby change now and records it for every re-select in flight. */
+function applyLobby(replays: Replays, fn: () => void): void {
+  fn();
+  for (const list of replays) list.push(fn);
+}
+
+async function reselectLobby(roomId: string, live: () => boolean, replays: Replays): Promise<void> {
+  const replay: Array<() => void> = [];
+  replays.add(replay);
   const [room, players] = await Promise.all([
     supabase
       .from('rooms')
@@ -120,11 +157,12 @@ async function reselectLobby(roomId: string, live: () => boolean): Promise<void>
       .eq('id', roomId)
       .maybeSingle(),
     supabase.from('room_players').select('room_id, user_id, name, seat, last_seen, left_at').eq('room_id', roomId),
-  ]);
+  ]).finally(() => replays.delete(replay));
   if (!live()) return;
   const s = sessionStore.getState();
   if (!room.error) s.applyRoom((room.data as RoomDbRow | null) ?? null);
   if (!players.error && players.data) s.applyPlayers(players.data as RoomPlayerDbRow[]);
+  for (const fn of replay) fn();
 }
 
 function selectView(gameId: string, me: string) {
@@ -166,16 +204,19 @@ export async function reloadGame(gameId: string): Promise<void> {
 export function subscribeLobby(roomId: string): () => void {
   return managed(`room:${roomId}`, (me, live) => {
     const channel = supabase.channel(`room:${roomId}`, { config: { presence: { key: me } } });
+    const replays: Replays = new Set();
     channel
       .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms', filter: `id=eq.${roomId}` }, (p) => {
         if (!live()) return;
         const change = p as unknown as Change<RoomDbRow>;
-        const s = sessionStore.getState();
         if (change.eventType === 'DELETE') {
-          if (change.old.id === roomId) s.applyRoom(null);
+          if (change.old.id === roomId) applyLobby(replays, () => sessionStore.getState().applyRoom(null));
           return;
         }
-        if (change.new.id === roomId) s.applyRoom(change.new as RoomDbRow);
+        if (change.new.id === roomId) {
+          const row = change.new as RoomDbRow;
+          applyLobby(replays, () => sessionStore.getState().applyRoom(row));
+        }
       })
       .on(
         'postgres_changes',
@@ -183,14 +224,17 @@ export function subscribeLobby(roomId: string): () => void {
         (p) => {
           if (!live()) return;
           const change = p as unknown as Change<RoomPlayerDbRow>;
-          const s = sessionStore.getState();
           if (change.eventType === 'DELETE') {
             // DELETE events skip the filter, so other rooms' deletes arrive too.
-            if (change.old.room_id !== roomId || !change.old.user_id) return;
-            s.removePlayer(change.old.user_id);
+            const userId = change.old.user_id;
+            if (change.old.room_id !== roomId || !userId) return;
+            applyLobby(replays, () => sessionStore.getState().removePlayer(userId));
             return;
           }
-          if (change.new.room_id === roomId) s.upsertPlayer(change.new as RoomPlayerDbRow);
+          if (change.new.room_id === roomId) {
+            const row = change.new as RoomPlayerDbRow;
+            applyLobby(replays, () => sessionStore.getState().upsertPlayer(row));
+          }
         },
       )
       .on('presence', { event: 'sync' }, () => {
@@ -206,8 +250,9 @@ export function subscribeLobby(roomId: string): () => void {
       channel,
       onSubscribed: () => {
         void channel.track({ user_id: me });
-        void reselectLobby(roomId, live);
+        void reselectLobby(roomId, live, replays);
       },
+      onChangesReady: () => void reselectLobby(roomId, live, replays),
     };
   });
 }
@@ -237,7 +282,8 @@ export function subscribeGame(gameId: string): () => void {
           if (change.new.game_id === gameId) sessionStore.getState().applyLog([change.new as LogDbRow]);
         },
       );
-    return { channel, onSubscribed: () => void reselectGame(gameId, me, live) };
+    const reselect = () => void reselectGame(gameId, me, live);
+    return { channel, onSubscribed: reselect, onChangesReady: reselect };
   });
 }
 

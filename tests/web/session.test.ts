@@ -426,6 +426,133 @@ describe('realtime', () => {
     expect(sessionStore.getState().log).toEqual([]);
   });
 
+  test('lobby: a player who joined after SUBSCRIBED but before changes were ready shows on the system message', async () => {
+    fake.results.rooms = roomRow();
+    fake.results.room_players = [playerRow('user-me', 0)];
+    subscribeLobby(ROOM);
+    await flush();
+    const ch = fake.channels[0]!;
+    ch.setStatus('SUBSCRIBED');
+    await flush();
+    expect(sessionStore.getState().players.map((p) => p.userId)).toEqual(['user-me']);
+
+    // Ben joins while the server is still setting up postgres_changes: no event reaches us.
+    fake.results.room_players = [playerRow('user-me', 0), playerRow('ben', 1)];
+    fake.queries = [];
+    // Other system messages do not re-select.
+    ch.emitSystem({ status: 'error', message: 'Unable to subscribe to changes' });
+    ch.emitSystem({ extension: 'system', message: 'Replication connection established' });
+    await flush();
+    expect(fake.queries).toHaveLength(0);
+
+    ch.emitSystem();
+    await flush();
+    expect(fake.queriesFor('rooms')).toHaveLength(1);
+    expect(fake.queriesFor('room_players')).toHaveLength(1);
+    expect(sessionStore.getState().players.map((p) => p.userId)).toEqual(['user-me', 'ben']);
+    // A presence track happens only on SUBSCRIBED.
+    expect(ch.tracked).toHaveLength(1);
+  });
+
+  test('a system message without an extension field matches on its text', async () => {
+    fake.results.rooms = roomRow();
+    fake.results.room_players = [];
+    subscribeLobby(ROOM);
+    await flush();
+    const ch = fake.channels[0]!;
+    ch.setStatus('SUBSCRIBED');
+    await flush();
+    fake.queries = [];
+    ch.emitSystem({ extension: undefined, message: 'Subscribed to PostgreSQL' });
+    await flush();
+    expect(fake.queriesFor('room_players')).toHaveLength(1);
+  });
+
+  test('game: a view written after SUBSCRIBED but before changes were ready is picked up on the system message', async () => {
+    fake.results.player_views = [viewRow(2)];
+    fake.results.game_log = [{ game_id: GAME, seq: 1, for_user: null, text: 'Game started.' }];
+    subscribeGame(GAME);
+    await flush();
+    const ch = fake.channels[0]!;
+    ch.setStatus('SUBSCRIBED');
+    await flush();
+    expect(sessionStore.getState().view?.version).toBe(2);
+
+    fake.results.player_views = [viewRow(3)];
+    fake.results.game_log = [{ game_id: GAME, seq: 2, for_user: null, text: 'Ann played a card.' }];
+    ch.emitSystem();
+    await flush();
+    expect(sessionStore.getState().view?.version).toBe(3);
+    expect(sessionStore.getState().log.map((l) => l.seq)).toEqual([1, 2]);
+  });
+
+  test('a system message after stop re-selects nothing', async () => {
+    fake.results.rooms = roomRow();
+    fake.results.room_players = [playerRow('user-me', 0)];
+    fake.results.player_views = [viewRow(2)];
+    fake.results.game_log = [];
+    const stopLobby = subscribeLobby(ROOM);
+    const stopGame = subscribeGame(GAME);
+    await flush();
+    const [lobby, game] = fake.channels;
+    lobby!.setStatus('SUBSCRIBED');
+    game!.setStatus('SUBSCRIBED');
+    await flush();
+    stopLobby();
+    stopGame();
+    sessionStore.getState().reset();
+    fake.queries = [];
+    lobby!.emitSystem();
+    game!.emitSystem();
+    await flush();
+    expect(fake.queries).toHaveLength(0);
+    expect(sessionStore.getState().players).toEqual([]);
+    expect(sessionStore.getState().view).toBeNull();
+  });
+
+  test('a second subscriber of a subscribed room still re-selects, and the system message re-selects once', async () => {
+    fake.results.rooms = roomRow();
+    fake.results.room_players = [playerRow('user-me', 0)];
+    subscribeLobby(ROOM);
+    await flush();
+    const ch = fake.channels[0]!;
+    ch.setStatus('SUBSCRIBED');
+    await flush();
+    fake.queries = [];
+    subscribeLobby(ROOM);
+    await flush();
+    expect(fake.queriesFor('room_players')).toHaveLength(1);
+    fake.queries = [];
+    ch.emitSystem();
+    await flush();
+    expect(fake.queriesFor('room_players')).toHaveLength(1);
+  });
+
+  test('a lobby change that arrives while a re-select is in flight survives the older snapshot', async () => {
+    fake.results.rooms = roomRow();
+    fake.results.room_players = [playerRow('user-me', 0)];
+    subscribeLobby(ROOM);
+    await flush();
+    const ch = fake.channels[0]!;
+    const release = fake.holdQueries();
+    ch.setStatus('SUBSCRIBED');
+    await flush();
+    // The snapshot was read before these changes.
+    ch.emitChange('room_players', { eventType: 'INSERT', new: playerRow('ben', 1) });
+    ch.emitChange('rooms', { eventType: 'UPDATE', new: roomRow({ status: 'playing', current_game_id: GAME }) });
+    release();
+    await flush();
+    const st = sessionStore.getState();
+    expect(st.players.map((p) => p.userId)).toEqual(['user-me', 'ben']);
+    expect(st.room).toMatchObject({ status: 'playing', currentGameId: GAME });
+
+    // A later re-select without changes in flight is applied as is.
+    fake.results.room_players = [playerRow('user-me', 0)];
+    ch.emitSystem();
+    await flush();
+    expect(sessionStore.getState().players.map((p) => p.userId)).toEqual(['user-me']);
+  });
+
   test('reloadGame selects my player_views row and applies it through the version guard', async () => {
     const s = sessionStore.getState();
     s.setGame(GAME);
