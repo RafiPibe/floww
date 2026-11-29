@@ -390,6 +390,11 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
       className={['fl-table', actionOpen && 'fl-table--action'].filter(Boolean).join(' ')}
       data-testid="table"
       data-layout={layout}
+      // For the end-to-end test: which view is shown and whose turn it is, so it can wait for a change.
+      data-version={view.version}
+      data-game={gameId ?? undefined}
+      data-turn-player={view.turn.player}
+      data-my-turn={view.turn.player === view.me && !view.ended ? 'true' : 'false'}
       data-crowd={othersCount >= 4 ? 'true' : undefined}
       data-win={won ? (winDone ? 'done' : 'rising') : undefined}
     >

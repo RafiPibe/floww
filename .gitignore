@@ -7,3 +7,4 @@ dist
 supabase/.temp/
 dist-fixtures
 test-results
+playwright-report

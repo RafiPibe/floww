@@ -8,7 +8,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests && tsc --noEmit -p tsconfig.web.json",
     "smoke": "node tests/smoke/smoke.mjs",
-    "layout": "playwright test -c tests/layout/playwright.config.ts"
+    "layout": "playwright test -c tests/layout/playwright.config.ts",
+    "e2e": "playwright test -c playwright.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",

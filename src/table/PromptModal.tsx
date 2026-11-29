@@ -353,7 +353,19 @@ export function PromptModal({ prompt, view, wheel, busy, suspended, onAnswer, on
 
   return (
     <div className="fl-prompt">
-      <div ref={box} className="fl-prompt__box" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={helpId} tabIndex={-1}>
+      <div
+        ref={box}
+        className="fl-prompt__box"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={helpId}
+        tabIndex={-1}
+        data-testid="prompt"
+        data-kind={prompt.kind}
+        data-min={prompt.min}
+        data-max={prompt.max}
+      >
         <div className="fl-prompt__head">
           <div>
             {showAction && action && (
