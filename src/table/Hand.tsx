@@ -1,6 +1,6 @@
 // My hand, fanned. Tab moves from card to card, Enter plays the focused card, Space or a click opens it large.
 // Cards the server does not list as playable stay focusable and show why they cannot be played.
-import type { CSSProperties, KeyboardEvent } from 'react';
+import type { CSSProperties, KeyboardEvent, RefObject } from 'react';
 import { Card } from '../cards/Card.tsx';
 import type { CardId, PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
 import { disabledReason } from './reasons.ts';
@@ -15,10 +15,11 @@ function fan(i: number, n: number): CSSProperties {
   return { '--tilt': `${tilt}deg`, '--drop': `${drop}px` } as CSSProperties;
 }
 
-export function Hand({ view, wheel, onPlay, onZoom }: { view: PlayerView; wheel: boolean; onPlay: (id: CardId) => void; onZoom: OpenZoom }) {
+export function Hand({ view, wheel, onPlay, onZoom, regionRef }: { view: PlayerView; wheel: boolean; onPlay: (id: CardId) => void; onZoom: OpenZoom; regionRef?: RefObject<HTMLElement | null> }) {
   const n = view.hand.length;
   return (
-    <section className="fl-hand" aria-label="Your hand">
+    // tabIndex -1 lets the table move the focus here when the last card has been played.
+    <section ref={regionRef} className="fl-hand" aria-label="Your hand" tabIndex={-1}>
       {n === 0 && <span className="fl-muted">Your hand is empty</span>}
       {view.hand.map((id, i) => {
         const reason = disabledReason(view, id);
@@ -33,7 +34,8 @@ export function Hand({ view, wheel, onPlay, onZoom }: { view: PlayerView; wheel:
         };
         return (
           <div
-            key={`${id}-${i}`}
+            // Card ids are unique, so a played card leaves without remounting the cards after it.
+            key={id}
             className="fl-hand__slot"
             style={fan(i, n)}
             onKeyDown={onKeyDown}

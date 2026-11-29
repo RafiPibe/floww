@@ -23,7 +23,8 @@ vi.mock('../../src/lib/realtime.ts', () => ({
   reloadGame: mocks.reloadGame,
 }));
 
-import { Table } from '../../src/screens/Table.tsx';
+import { readFileSync } from 'node:fs';
+import { BUSY_TIMEOUT_MS, Table } from '../../src/screens/Table.tsx';
 import { sessionStore } from '../../src/state/session.ts';
 import type { PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
 import { GAME_ID, MID_LOG, ROOM_ID, midView, startView } from './tableFixtures.ts';
@@ -55,7 +56,10 @@ const handCard = (name: RegExp) => within(hand()).getByRole('button', { name });
 const felt = () => screen.getByRole('region', { name: 'Table' });
 
 beforeEach(() => {
-  mocks.callFunction.mockReset().mockResolvedValue({ ok: true, data: { version: 99 } });
+  // By default the server answers with the version the view already has, so no wait for realtime is needed.
+  mocks.callFunction.mockReset().mockImplementation((_name: string, body: { expectedVersion: number }) =>
+    Promise.resolve({ ok: true, data: { version: body.expectedVersion } }),
+  );
   mocks.subscribeGame.mockReset().mockReturnValue(mocks.stopGame);
   mocks.stopGame.mockReset();
   mocks.reloadGame.mockReset().mockResolvedValue(undefined);
@@ -316,5 +320,116 @@ describe('Card zoom', () => {
     const dialog = screen.getByRole('dialog', { name: 'Bread' });
     expect(within(dialog).queryByRole('button', { name: /Play Bread/ })).toBeNull();
     expect(dialog).toHaveTextContent('Not your turn');
+  });
+});
+
+describe('Fix round 1', () => {
+  it('two quick Enters send one move; the next play waits for the new view', async () => {
+    seed(midView());
+    mocks.callFunction.mockResolvedValue({ ok: true, data: { version: 18 } });
+    const user = userEvent.setup();
+    render(<Table />);
+    handCard(/Bread/).focus();
+    await user.keyboard('{Enter}{Enter}');
+    handCard(/Lute/).focus();
+    await user.keyboard('{Enter}');
+    expect(mocks.callFunction).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('status')).toBeNull();
+
+    update(midView({ version: 18 }));
+    handCard(/Lute/).focus();
+    await user.keyboard('{Enter}');
+    expect(mocks.callFunction).toHaveBeenCalledTimes(2);
+    expect(mocks.callFunction).toHaveBeenLastCalledWith('play-move', {
+      roomId: ROOM_ID, expectedVersion: 18, move: { type: 'play', card: 'k-lute' },
+    });
+  });
+
+  it('a double End turn sends once and the turn buttons are disabled while busy', async () => {
+    seed(midView({ hints: { playable: [], canEndTurn: true, mustPlayRandom: true, usable: ['barter'] }, rules: ['r-barter'] }));
+    mocks.callFunction.mockResolvedValue({ ok: true, data: { version: 18 } });
+    const user = userEvent.setup();
+    render(<Table />);
+    const end = screen.getByRole('button', { name: 'End turn' });
+    await user.dblClick(end);
+    expect(mocks.callFunction).toHaveBeenCalledTimes(1);
+    expect(end).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Play a random card' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Use Barter' })).toBeDisabled();
+    update(midView({ version: 18, hints: { playable: [], canEndTurn: true, mustPlayRandom: false, usable: [] } }));
+    expect(screen.getByRole('button', { name: 'End turn' })).toBeEnabled();
+  });
+
+  it('reloads the view when realtime lags past the timeout, then frees the table', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      seed(midView());
+      mocks.callFunction.mockResolvedValue({ ok: true, data: { version: 18 } });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      render(<Table />);
+      handCard(/Bread/).focus();
+      await user.keyboard('{Enter}');
+      expect(mocks.reloadGame).not.toHaveBeenCalled();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(BUSY_TIMEOUT_MS + 10);
+      });
+      expect(mocks.reloadGame).toHaveBeenCalledWith(GAME_ID);
+      handCard(/Lute/).focus();
+      await user.keyboard('{Enter}');
+      expect(mocks.callFunction).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('chip buttons are never shorter than 44 px', () => {
+    for (const file of ['src/table/table.css', 'src/cards/card.css']) {
+      const css = readFileSync(file, 'utf8');
+      for (const m of css.matchAll(/([^{}]*button\.fl-chip[^{}]*)\{([^}]*)\}/g)) {
+        for (const h of m[2]!.matchAll(/(?:^|[;\s])(min-height|height)\s*:\s*(\d+)px/g)) {
+          expect(Number(h[2]), `${file}: ${m[1]!.trim()} ${h[1]}`).toBeGreaterThanOrEqual(44);
+        }
+      }
+    }
+  });
+
+  it('the log keeps scrolling to the newest line once it is full', () => {
+    const lines = (from: number) => Array.from({ length: 200 }, (_, i) => ({ seq: from + i, text: `Line ${from + i}.`, private: false }));
+    seed(midView());
+    sessionStore.setState({ log: lines(1) });
+    render(<Table />);
+    const log = screen.getByRole('log', { name: 'Game log' });
+    const set: number[] = [];
+    Object.defineProperty(log, 'scrollHeight', { configurable: true, get: () => 5000 });
+    Object.defineProperty(log, 'scrollTop', { configurable: true, get: () => 0, set: (v: number) => void set.push(v) });
+    act(() => {
+      sessionStore.setState({ log: lines(2) });
+    });
+    expect(sessionStore.getState().log).toHaveLength(200);
+    expect(set).toContain(5000);
+  });
+
+  it('after a keyboard play the focus moves to the neighbouring card, or the hand when it is empty', async () => {
+    seed(midView());
+    mocks.callFunction.mockImplementation((_n: string, body: { expectedVersion: number }) =>
+      Promise.resolve({ ok: true, data: { version: body.expectedVersion + 1 } }),
+    );
+    const user = userEvent.setup();
+    render(<Table />);
+    handCard(/Fair Trade/).focus();
+    await user.keyboard('{Enter}');
+    update(midView({ version: 18, hand: ['k-bread', 'k-lute', 'r-two-deeds', 'g-charge'] }));
+    expect(handCard(/Lute/)).toHaveFocus();
+
+    handCard(/Charge!/).focus();
+    await user.keyboard('{Enter}');
+    update(midView({ version: 19, hand: ['k-bread', 'k-lute', 'r-two-deeds'] }));
+    expect(handCard(/Two Deeds/)).toHaveFocus();
+
+    update(midView({ version: 20, hand: ['k-bread'], hints: { ...midView().hints, playable: ['k-bread'] } }));
+    handCard(/Bread/).focus();
+    await user.keyboard('{Enter}');
+    update(midView({ version: 21, hand: [] }));
+    expect(hand()).toHaveFocus();
   });
 });

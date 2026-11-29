@@ -20,6 +20,9 @@ import '../table/table.css';
 
 export const STALE_NOTICE = 'Someone moved first. The table is updated.';
 
+/** How long to wait for the view of my own move over realtime before reading it directly. */
+export const BUSY_TIMEOUT_MS = 4000;
+
 const WHEEL: CardId = 'r-fortunes-wheel';
 
 export function Table() {
@@ -37,8 +40,30 @@ export function Table() {
     return subscribeGame(gameId);
   }, [gameId]);
 
+  // A move is in flight from the moment it is sent until the view shows its result: the call returns the
+  // new version, and the view with that version comes in over realtime. Until then no other move is sent,
+  // so a double press cannot go out with the old version and come back as a false "Someone moved first".
   const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
+  const waitFor = useRef<{ version: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+
+  const release = useCallback(() => {
+    if (waitFor.current) clearTimeout(waitFor.current.timer);
+    waitFor.current = null;
+    busyRef.current = false;
+    setBusy(false);
+  }, []);
+
+  // The awaited view has arrived.
+  const viewVersion = view?.version ?? -1;
+  useEffect(() => {
+    if (waitFor.current && viewVersion >= waitFor.current.version) release();
+  }, [viewVersion, release]);
+
+  // Leaving the table drops any wait.
+  useEffect(() => () => {
+    if (waitFor.current) clearTimeout(waitFor.current.timer);
+  }, []);
 
   /** Sends one move with the version of the latest view. A 409 reloads the view; other errors become the notice. */
   const send = useCallback(async (move: Move) => {
@@ -46,28 +71,67 @@ export function Table() {
     if (busyRef.current || !s.view || !s.room) return;
     busyRef.current = true;
     setBusy(true);
+    let result;
     try {
-      const result = await callFunction<{ version: number }>('play-move', {
+      result = await callFunction<{ version: number }>('play-move', {
         roomId: s.room.id,
         expectedVersion: s.view.version,
         move,
       });
-      if (result.ok) {
-        sessionStore.getState().setNotice(null);
-      } else if (result.error === 'stale-version' || result.status === 409) {
-        const id = sessionStore.getState().gameId;
-        if (id) await reloadGame(id).catch(() => {});
-        sessionStore.getState().setNotice(STALE_NOTICE);
-      } else {
-        sessionStore.getState().setNotice(errorMessage(result.error));
-      }
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
+    } catch {
+      result = { ok: false as const, error: 'server-error', status: 0 };
     }
-  }, []);
+    const store = sessionStore.getState();
+    if (result.ok) {
+      store.setNotice(null);
+      const version = result.data?.version;
+      if (typeof version !== 'number' || (store.view?.version ?? -1) >= version) return release();
+      // Wait for realtime; if it lags, read the view directly, then free the table either way.
+      const timer = setTimeout(() => {
+        const id = sessionStore.getState().gameId;
+        void (id ? reloadGame(id) : Promise.resolve()).catch(() => {}).finally(release);
+      }, BUSY_TIMEOUT_MS);
+      waitFor.current = { version, timer };
+      return;
+    }
+    if (result.error === 'stale-version' || result.status === 409) {
+      const id = store.gameId;
+      if (id) await reloadGame(id).catch(() => {});
+      sessionStore.getState().setNotice(STALE_NOTICE);
+    } else {
+      store.setNotice(errorMessage(result.error));
+    }
+    release();
+  }, [release]);
 
-  const play = useCallback((card: CardId) => void send({ type: 'play', card }), [send]);
+  // After a play from my hand, the focus moves to the card that takes its place (or the hand when empty),
+  // because the played card leaves the page.
+  const handRef = useRef<HTMLElement>(null);
+  const played = useRef<{ id: CardId; index: number } | null>(null);
+  const play = useCallback(
+    (card: CardId) => {
+      if (busyRef.current) return;
+      const hand = sessionStore.getState().view?.hand ?? [];
+      played.current = { id: card, index: Math.max(0, hand.indexOf(card)) };
+      void send({ type: 'play', card });
+    },
+    [send],
+  );
+  const handKey = view?.hand.join(',') ?? '';
+  useEffect(() => {
+    const p = played.current;
+    if (!p || !view) return;
+    played.current = null;
+    // The card is still in my hand (the play failed): its button keeps the focus.
+    if (view.hand.includes(p.id)) return;
+    const region = handRef.current;
+    if (!region) return;
+    const buttons = [...region.querySelectorAll<HTMLElement>('button.fl-card')];
+    const target = buttons[Math.min(p.index, buttons.length - 1)] ?? region;
+    // Only move the focus if the player was still in the hand or lost it with the played card.
+    const active = document.activeElement;
+    if (!active || active === document.body || region.contains(active)) target.focus();
+  }, [handKey, viewVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The zoomed card and the element to give the focus back to when it closes.
   const [zoom, setZoom] = useState<{ id: CardId; from: ZoomFrom } | null>(null);
@@ -131,7 +195,7 @@ export function Table() {
 
       <div className="fl-table__mine">
         <InPlay cards={me?.inPlay ?? []} wheel={wheel} onZoom={openZoom} />
-        <Hand view={view} wheel={wheel} onPlay={play} onZoom={openZoom} />
+        <Hand view={view} wheel={wheel} onPlay={play} onZoom={openZoom} regionRef={handRef} />
         <GameLog log={log} players={view.players.map((p) => p.name)} />
       </div>
 

@@ -67,10 +67,12 @@ export function GameLog({ log, players }: { log: LogLine[]; players: string[] })
   const key = players.join('\n');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const mark = useMemo(() => logMarker(players), [key]);
+  // Keyed on the newest line, not the count: the store keeps at most LOG_CAP lines, so the count stops changing.
+  const newest = log[log.length - 1]?.seq ?? -1;
   useEffect(() => {
     const el = box.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [log.length]);
+  }, [newest]);
   return (
     // The log scrolls; tabIndex lets keyboard users scroll it too.
     <aside ref={box} className="fl-log" role="log" aria-label="Game log" tabIndex={0}>

@@ -25,12 +25,12 @@ export function StatusBar({ view, busy, onMove }: { view: PlayerView; busy: bool
       {view.limits.hand !== null && <span className="fl-pill fl-pill--limit">Hand limit {view.limits.hand}</span>}
       {view.limits.keeper !== null && <span className="fl-pill fl-pill--limit">Keeper limit {view.limits.keeper}</span>}
       {view.hints.mustPlayRandom && (
-        <button type="button" className="fl-turn-btn" onClick={() => onMove({ type: 'play-random' })}>
+        <button type="button" className="fl-turn-btn" disabled={busy} onClick={() => onMove({ type: 'play-random' })}>
           Play a random card
         </button>
       )}
       {view.hints.usable.map((rule) => (
-        <button key={rule} type="button" className="fl-turn-btn fl-turn-btn--rule" onClick={() => onMove({ type: 'use', rule })}>
+        <button key={rule} type="button" className="fl-turn-btn fl-turn-btn--rule" disabled={busy} onClick={() => onMove({ type: 'use', rule })}>
           {USE_LABEL[rule]}
         </button>
       ))}
@@ -38,7 +38,7 @@ export function StatusBar({ view, busy, onMove }: { view: PlayerView; busy: bool
         <button
           type="button"
           className="fl-turn-btn fl-turn-btn--end"
-          disabled={!view.hints.canEndTurn}
+          disabled={busy || !view.hints.canEndTurn}
           title={view.hints.canEndTurn ? undefined : 'You still have plays or a choice to make'}
           onClick={() => onMove({ type: 'end-turn' })}
         >
