@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 const mocks = vi.hoisted(() => ({
   callFunction: vi.fn(),
   findCurrentRoom: vi.fn(),
+  findRoomByCode: vi.fn(),
   subscribeLobby: vi.fn(),
   startHeartbeat: vi.fn(),
   stopLobby: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock('../../src/lib/api.ts', async () => {
 });
 vi.mock('../../src/lib/realtime.ts', () => ({
   findCurrentRoom: mocks.findCurrentRoom,
+  findRoomByCode: mocks.findRoomByCode,
   subscribeLobby: mocks.subscribeLobby,
   subscribeGame: () => () => {},
   reloadGame: () => Promise.resolve(),
@@ -92,13 +94,15 @@ function seedOnSubscribe(room: RoomDbRow, players: RoomPlayerDbRow[]) {
 }
 
 function memberOfKnght() {
-  mocks.findCurrentRoom.mockResolvedValue({
+  const room = {
     roomId: ROOM_ID,
     code: 'KNGHT',
     status: 'lobby',
     hostId: 'me',
     currentGameId: null,
-  });
+  };
+  mocks.findCurrentRoom.mockResolvedValue(room);
+  mocks.findRoomByCode.mockImplementation((code: string) => Promise.resolve(code === 'KNGHT' ? room : null));
 }
 
 beforeEach(() => {
@@ -106,6 +110,7 @@ beforeEach(() => {
   mocks.now.value = 1_000_000;
   mocks.callFunction.mockReset();
   mocks.findCurrentRoom.mockReset().mockResolvedValue(null);
+  mocks.findRoomByCode.mockReset().mockResolvedValue(null);
   mocks.subscribeLobby.mockReset().mockReturnValue(mocks.stopLobby);
   mocks.startHeartbeat.mockReset().mockReturnValue(mocks.stopBeat);
   mocks.stopLobby.mockReset();
@@ -139,6 +144,15 @@ describe('Home', () => {
     await user.click(screen.getByRole('button', { name: 'Join room' }));
     expect(mocks.callFunction).toHaveBeenCalledWith('join-room', { code: 'KNGHT', name: 'Cara' });
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/r/KNGHT'));
+  });
+
+  it('cleans a pasted code instead of cutting it', async () => {
+    const user = userEvent.setup();
+    renderAt('/');
+    const code = screen.getByLabelText('Room code');
+    await user.click(code);
+    await user.paste(' kn-ght ');
+    expect(code).toHaveValue('KNGHT');
   });
 
   it('shows the server error for a failed join and stays on the page', async () => {
@@ -215,6 +229,29 @@ describe('Room page', () => {
     expect(mocks.startHeartbeat).toHaveBeenCalledWith(ROOM_ID);
   });
 
+  it('shows the lobby of an older room when I am in a newer one too', async () => {
+    mocks.findCurrentRoom.mockResolvedValue({
+      roomId: 'room-new',
+      code: 'NEWER',
+      status: 'lobby',
+      hostId: 'me',
+      currentGameId: null,
+    });
+    mocks.findRoomByCode.mockImplementation((code: string) =>
+      Promise.resolve(
+        code === 'OLDER'
+          ? { roomId: ROOM_ID, code: 'OLDER', status: 'lobby', hostId: 'a', currentGameId: null }
+          : null,
+      ),
+    );
+    seedOnSubscribe(roomRow({ code: 'OLDER', host_id: 'a' }), [playerRow('a', 'Ana', 0), playerRow('me', 'Ben', 1)]);
+    renderAt('/r/OLDER');
+    expect(await screen.findByTestId('lobby')).toHaveTextContent('OLDER');
+    expect(screen.queryByTestId('room-join')).not.toBeInTheDocument();
+    expect(mocks.findRoomByCode).toHaveBeenCalledWith('OLDER');
+    expect(mocks.subscribeLobby).toHaveBeenCalledWith(ROOM_ID);
+  });
+
   it('shows a join error and keeps the form', async () => {
     mocks.callFunction.mockResolvedValue({ ok: false, error: 'room-full', status: 409 });
     const user = userEvent.setup();
@@ -276,7 +313,8 @@ describe('Lobby', () => {
     expect(within(items[0]).getByLabelText('Host')).toBeInTheDocument();
     expect(within(items[1]).queryByLabelText('Host')).not.toBeInTheDocument();
     expect(within(items[0]).getByLabelText('Online')).toBeInTheDocument();
-    expect(within(items[1]).getByLabelText('Offline')).toBeInTheDocument();
+    expect(within(items[1]).getByLabelText('Offline')).toHaveTextContent('Offline');
+    expect(within(items[0]).getByLabelText('Online')).toHaveTextContent('Online');
   });
 
   it('updates live when the store changes', async () => {

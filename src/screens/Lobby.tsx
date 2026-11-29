@@ -121,7 +121,7 @@ export function Lobby() {
                     role="img"
                     aria-label={isOnline ? 'Online' : 'Offline'}
                   >
-                    {isOnline ? 'online' : 'away'}
+                    {isOnline ? 'Online' : 'Offline'}
                   </span>
                 </li>
               );

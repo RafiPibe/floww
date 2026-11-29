@@ -262,6 +262,10 @@ interface CurrentRoomDbRow {
   } | null;
 }
 
+function toCurrent(room: NonNullable<CurrentRoomDbRow['rooms']>): CurrentRoom {
+  return { roomId: room.id, code: room.code, status: room.status, hostId: room.host_id, currentGameId: room.current_game_id };
+}
+
 /** The newest room I am still in that is not finished, or null. */
 export async function findCurrentRoom(): Promise<CurrentRoom | null> {
   const me = await ensureSignedIn();
@@ -275,6 +279,23 @@ export async function findCurrentRoom(): Promise<CurrentRoom | null> {
   const rows = (data as unknown as CurrentRoomDbRow[]).filter((r) => r.rooms && r.rooms.status !== 'finished');
   rows.sort((a, b) => Date.parse(b.rooms!.created_at) - Date.parse(a.rooms!.created_at));
   const room = rows[0]?.rooms;
-  if (!room) return null;
-  return { roomId: room.id, code: room.code, status: room.status, hostId: room.host_id, currentGameId: room.current_game_id };
+  return room ? toCurrent(room) : null;
+}
+
+/** The room with this join code if I am still in it and it is not finished, else null. */
+export async function findRoomByCode(code: string): Promise<CurrentRoom | null> {
+  const me = await ensureSignedIn();
+  const { data, error } = await supabase
+    .from('room_players')
+    .select('room_id, seat, rooms!inner(id, code, status, host_id, current_game_id, created_at)')
+    .eq('user_id', me)
+    .is('left_at', null)
+    .eq('rooms.code', code)
+    .neq('rooms.status', 'finished');
+  if (error || !data) return null;
+  const rows = (data as unknown as CurrentRoomDbRow[]).filter(
+    (r) => r.rooms && r.rooms.code === code && r.rooms.status !== 'finished',
+  );
+  const room = rows[0]?.rooms;
+  return room ? toCurrent(room) : null;
 }

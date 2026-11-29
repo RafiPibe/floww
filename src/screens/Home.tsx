@@ -76,7 +76,6 @@ export function Home() {
               id={codeId}
               className="fl-input fl-code"
               value={code}
-              maxLength={CODE_LENGTH}
               autoComplete="off"
               autoCapitalize="characters"
               spellCheck={false}

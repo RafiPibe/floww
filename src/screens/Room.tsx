@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { callFunction, errorMessage } from '../lib/api.ts';
 import { startHeartbeat } from '../lib/heartbeat.ts';
-import { findCurrentRoom, subscribeLobby } from '../lib/realtime.ts';
+import { findRoomByCode, subscribeLobby } from '../lib/realtime.ts';
 import { ensureSignedIn } from '../lib/supabase.ts';
 import { sessionStore, useSession } from '../state/session.ts';
 import { Lobby } from './Lobby.tsx';
@@ -34,12 +34,12 @@ export function Room() {
       }
       let current = null;
       try {
-        current = await findCurrentRoom();
+        current = await findRoomByCode(code);
       } catch {
         // Offline: fall through to the join form.
       }
       if (cancelled) return;
-      setPhase(current && current.code === code ? { kind: 'member', roomId: current.roomId } : { kind: 'join' });
+      setPhase(current ? { kind: 'member', roomId: current.roomId } : { kind: 'join' });
     })();
     return () => {
       cancelled = true;
