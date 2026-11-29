@@ -10,6 +10,9 @@
   --fl-goal2-w: 124px;
   --fl-pile-w: 90px;
   --fl-hand-w: 140px;
+  --fl-action-w: 300px;
+  --fl-rise-w: 140px;
+  --fl-rise-goal-w: 190px;
 
   min-height: 100vh;
   display: flex;
@@ -719,7 +722,8 @@
   left: 50%;
   bottom: -16px;
   transform: translateX(-50%);
-  z-index: 5;
+  /* Above the Action overlay (30), so others can see who is choosing; below prompts (40). */
+  z-index: 35;
   max-width: calc(100% - 24px);
   pointer-events: none;
 }
@@ -1068,5 +1072,184 @@
   .fl-waiting {
     font-size: 15px;
     white-space: normal;
+  }
+}
+
+/* Mute toggle in the header */
+.fl-mute {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px 0 10px;
+  border-radius: 999px;
+  border: 1px solid #6b4a2e;
+  background: rgba(20, 12, 6, 0.6);
+  color: #f3e6c8;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.fl-mute:hover {
+  border-color: #c9a227;
+}
+
+.fl-mute[aria-pressed='true'] {
+  border-color: #c9a227;
+  background: #3a2516;
+  color: #e6c45a;
+}
+
+/* Text for screen readers only. */
+.fl-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Action overlay: the played Action large over the darkened table. It never takes input, so it sits below
+   the waiting banner (35), prompts (40), the notice (45) and the zoom (50). */
+.fl-action {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 56px;
+  padding: 16px;
+  background: rgba(12, 7, 3, 0.72);
+}
+
+.fl-action__stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.fl-action__title {
+  margin: 0;
+  font-family: 'IM Fell English', Georgia, 'Times New Roman', serif;
+  font-size: 34px;
+  color: #f3e6c8;
+  text-align: center;
+}
+
+.fl-action__cards {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.fl-action__main {
+  position: relative;
+  z-index: 1;
+}
+
+/* Earlier Actions still resolving peek out behind the newest one. */
+.fl-action__behind {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  margin-left: calc(var(--fl-action-w) / -2 - 40px * var(--i, 1));
+  transform: rotate(calc(-7deg * var(--i, 1)));
+  transform-origin: 50% 100%;
+}
+
+.fl-action .fl-card__rules {
+  display: none;
+}
+
+.fl-action__hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 220px;
+  text-align: center;
+  font-size: 17px;
+  color: #f3e6c8;
+}
+
+.fl-action__hint strong {
+  color: #8fb3e8;
+}
+
+/* While the overlay is up, the waiting banner moves from the felt's rim to the bottom of the screen, so it
+   stays above the overlay without covering the big card. */
+.fl-table:has(.fl-action) .fl-waiting-region {
+  position: fixed;
+  top: auto;
+  bottom: 20px;
+}
+
+/* Win: the winning Goal and the winner's Keepers in the centre. */
+.fl-rise {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: 16px;
+  background: rgba(12, 7, 3, 0.72);
+}
+
+.fl-rise__title {
+  margin: 0;
+  font-family: 'IM Fell English', Georgia, 'Times New Roman', serif;
+  font-size: 48px;
+  color: #e6c45a;
+  text-shadow: 0 0 18px rgba(255, 190, 80, 0.45);
+}
+
+.fl-rise__cards {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  max-width: min(1100px, 100%);
+}
+
+@media (max-width: 900px) {
+  .fl-action__hint {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .fl-table {
+    --fl-action-w: 210px;
+    --fl-rise-w: 96px;
+    --fl-rise-goal-w: 130px;
+  }
+
+  .fl-action__title {
+    font-size: 26px;
+  }
+
+  .fl-rise__title {
+    font-size: 34px;
+  }
+
+  .fl-mute {
+    padding: 0 10px;
+  }
+
+  .fl-mute__label {
+    display: none;
   }
 }

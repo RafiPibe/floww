@@ -3,6 +3,7 @@
 import type { CSSProperties, KeyboardEvent, RefObject } from 'react';
 import { Card } from '../cards/Card.tsx';
 import type { CardId, PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
+import { Movable } from './motion.tsx';
 import { disabledReason } from './reasons.ts';
 import type { OpenZoom } from './types.ts';
 
@@ -42,7 +43,9 @@ export function Hand({ view, wheel, onPlay, onZoom, regionRef }: { view: PlayerV
             // A disabled card button has no click handler of its own, so its click opens the zoom here.
             onClick={reason ? () => onZoom(id, 'hand') : undefined}
           >
-            <Card id={id} size="hand" wheel={wheel} style={{ '--w': 'var(--fl-hand-w)' } as CSSProperties} disabledReason={reason} onActivate={() => onZoom(id, 'hand')} />
+            <Movable id={id}>
+              <Card id={id} size="hand" wheel={wheel} style={{ '--w': 'var(--fl-hand-w)' } as CSSProperties} disabledReason={reason} onActivate={() => onZoom(id, 'hand')} />
+            </Movable>
           </div>
         );
       })}

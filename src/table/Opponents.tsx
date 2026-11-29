@@ -6,6 +6,7 @@ import { Card } from '../cards/Card.tsx';
 import { useSession } from '../state/session.ts';
 import type { PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
 import { useServerTime } from './clock.ts';
+import { Movable } from './motion.tsx';
 import type { OpenZoom } from './types.ts';
 
 /** A player silent for longer than this may be removed (design 8.5). */
@@ -60,7 +61,8 @@ export function Opponents({ view, online, wheel, onZoom, removable, removing, on
             aria-label={label}
             className={['fl-opponent', theirTurn && 'fl-opponent--turn', p.removed && 'fl-opponent--removed'].filter(Boolean).join(' ')}
           >
-            <span className="fl-opponent__badge" aria-hidden="true">
+            {/* The badge is where cards from this player's hidden hand fly in from. */}
+            <span className="fl-opponent__badge" aria-hidden="true" data-anchor={`player:${p.id}`}>
               {p.name.trim().charAt(0).toUpperCase() || '?'}
             </span>
             <div className="fl-opponent__info">
@@ -83,7 +85,9 @@ export function Opponents({ view, online, wheel, onZoom, removable, removing, on
               </div>
               <div className="fl-chips">
                 {p.inPlay.map((id) => (
-                  <Card key={id} id={id} size="chip" wheel={wheel} onActivate={() => onZoom(id, 'table')} />
+                  <Movable key={id} id={id}>
+                    <Card id={id} size="chip" wheel={wheel} onActivate={() => onZoom(id, 'table')} />
+                  </Movable>
                 ))}
               </div>
             </div>

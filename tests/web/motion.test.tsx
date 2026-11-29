@@ -1,0 +1,370 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+const mocks = vi.hoisted(() => ({
+  callFunction: vi.fn(),
+  subscribeGame: vi.fn(),
+  stopGame: vi.fn(),
+  reloadGame: vi.fn(),
+}));
+
+vi.mock('../../src/lib/supabase.ts', () => ({
+  supabaseConfigError: null,
+  supabase: {},
+  ensureSignedIn: () => Promise.resolve('me'),
+}));
+vi.mock('../../src/lib/api.ts', async () => {
+  const actual = await vi.importActual<typeof import('../../src/lib/api.ts')>('../../src/lib/api.ts');
+  return { ...actual, callFunction: mocks.callFunction };
+});
+vi.mock('../../src/lib/realtime.ts', () => ({
+  subscribeGame: mocks.subscribeGame,
+  reloadGame: mocks.reloadGame,
+}));
+
+import { readFileSync } from 'node:fs';
+import { Table } from '../../src/screens/Table.tsx';
+import { sessionStore } from '../../src/state/session.ts';
+import { ACTION_HOLD_MS } from '../../src/table/ActionOverlay.tsx';
+import { cardMotion, overlayMotion } from '../../src/table/motion.tsx';
+import * as sound from '../../src/sound/sound.ts';
+import type { PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
+import { GAME_ID, MID_LOG, ROOM_ID, midView } from './tableFixtures.ts';
+
+function seed(view: PlayerView) {
+  const s = sessionStore.getState();
+  s.reset();
+  s.setUser('me');
+  s.applyRoom({
+    id: ROOM_ID, code: 'KNGHT', host_id: 'me', status: 'playing', settings: { turnTimerMs: null },
+    current_game_id: GAME_ID, created_at: new Date(0).toISOString(),
+  });
+  s.setGame(GAME_ID);
+  s.applyView({ game_id: GAME_ID, user_id: 'me', view, version: view.version });
+  sessionStore.setState({ log: MID_LOG });
+}
+
+function update(view: PlayerView) {
+  act(() => {
+    sessionStore.getState().applyView({ game_id: GAME_ID, user_id: 'me', view, version: view.version });
+  });
+}
+
+const noHints = { playable: [], canEndTurn: false, mustPlayRandom: false, usable: [] } as PlayerView['hints'];
+const bensTurn = (over: Partial<PlayerView> = {}) => {
+  const base = midView();
+  return midView({ turn: { ...base.turn, player: 'ben' }, hints: noHints, ...over });
+};
+
+/** A stand-in for the Web Audio API that records every tone it is asked to play. */
+class FakeAudioContext {
+  static instances: FakeAudioContext[] = [];
+  state = 'running';
+  currentTime = 0;
+  destination = {};
+  freqs: number[] = [];
+  constructor() {
+    FakeAudioContext.instances.push(this);
+  }
+  createOscillator() {
+    const freqs = this.freqs;
+    return {
+      type: 'sine',
+      frequency: {
+        setValueAtTime: (f: number) => { freqs.push(f); },
+        exponentialRampToValueAtTime: () => {},
+        linearRampToValueAtTime: () => {},
+      },
+      connect: (n: unknown) => n,
+      start: () => {},
+      stop: () => {},
+    };
+  }
+  createGain() {
+    return {
+      gain: { value: 1, setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {}, linearRampToValueAtTime: () => {} },
+      connect: (n: unknown) => n,
+    };
+  }
+  resume() {
+    return Promise.resolve();
+  }
+}
+
+/** The tones played so far, as the first frequency of each sound. */
+const firstNotes = () => FakeAudioContext.instances.flatMap((c) => c.freqs);
+const played = (name: sound.SoundName) => firstNotes().includes(sound.SOUNDS[name][0]!.f);
+
+function mockReducedMotion(reduce: boolean) {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches: reduce && query.includes('prefers-reduced-motion'),
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }),
+  });
+}
+
+beforeEach(() => {
+  mocks.callFunction.mockReset().mockImplementation((_name: string, body: { expectedVersion: number }) =>
+    Promise.resolve({ ok: true, data: { version: body.expectedVersion } }),
+  );
+  mocks.subscribeGame.mockReset().mockReturnValue(mocks.stopGame);
+  mocks.stopGame.mockReset();
+  mocks.reloadGame.mockReset().mockResolvedValue(undefined);
+  localStorage.clear();
+  FakeAudioContext.instances = [];
+  (globalThis as { AudioContext?: unknown }).AudioContext = FakeAudioContext;
+  sound.resetSoundForTests();
+});
+
+afterEach(() => {
+  cleanup();
+  sessionStore.getState().reset();
+  delete (globalThis as { AudioContext?: unknown }).AudioContext;
+  delete (window as { matchMedia?: unknown }).matchMedia;
+});
+
+describe('Action overlay', () => {
+  it('shows the resolving Action large with the turn player name, then leaves after it is done', async () => {
+    seed(bensTurn({ resolving: ['a-fair-trade'] }));
+    render(<Table />);
+    const overlay = screen.getByTestId('action-overlay');
+    expect(overlay).toHaveTextContent('Ben plays an Action');
+    expect(within(screen.getByTestId('action-main')).getByText('Fair Trade')).toBeInTheDocument();
+
+    // The Action is done and in the discard pile: the overlay stays briefly, then goes.
+    const base = bensTurn();
+    update(bensTurn({ resolving: [], discard: [...base.discard, 'a-fair-trade'], version: base.version + 1 }));
+    expect(screen.getByTestId('action-overlay')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId('action-overlay')).toBeNull(), { timeout: ACTION_HOLD_MS + 2000 });
+  });
+
+  it('stays while the Action is still resolving', async () => {
+    seed(bensTurn({ resolving: ['a-fair-trade'] }));
+    render(<Table />);
+    await new Promise((r) => setTimeout(r, ACTION_HOLD_MS + 200));
+    expect(screen.getByTestId('action-overlay')).toBeInTheDocument();
+  });
+
+  it('shows the newest Action large and earlier ones small behind it', () => {
+    seed(bensTurn({ resolving: ['a-pillage', 'a-fair-trade'] }));
+    render(<Table />);
+    expect(within(screen.getByTestId('action-main')).getByText('Fair Trade')).toBeInTheDocument();
+    const behind = screen.getAllByTestId('action-behind');
+    expect(behind).toHaveLength(1);
+    expect(within(behind[0]!).getByText('Pillage')).toBeInTheDocument();
+  });
+
+  it('shows an Action that resolved at once, from a play that went straight to the discard pile', () => {
+    const before = midView();
+    seed(before);
+    render(<Table />);
+    expect(screen.queryByTestId('action-overlay')).toBeNull();
+    update(midView({
+      hand: before.hand.filter((id) => id !== 'a-fair-trade'),
+      discard: [...before.discard, 'a-fair-trade'],
+      turn: { ...before.turn, plays: 1 },
+      version: before.version + 1,
+    }));
+    expect(screen.getByTestId('action-overlay')).toHaveTextContent('Ana plays an Action');
+    expect(within(screen.getByTestId('action-main')).getByText('Fair Trade')).toBeInTheDocument();
+  });
+
+  it('does not show for an Action discarded without being played', () => {
+    const before = midView();
+    seed(before);
+    render(<Table />);
+    update(midView({
+      hand: before.hand.filter((id) => id !== 'a-fair-trade'),
+      discard: [...before.discard, 'a-fair-trade'],
+      version: before.version + 1,
+    }));
+    expect(screen.queryByTestId('action-overlay')).toBeNull();
+  });
+
+  it('never takes input and sits below prompts, the waiting banner, the notice and the zoom', () => {
+    const css = readFileSync('src/table/table.css', 'utf8');
+    const z = (sel: string) => {
+      const m = new RegExp(`\\${sel} \\{[^}]*?z-index: (\\d+)`).exec(css);
+      return Number(m?.[1]);
+    };
+    const overlay = z('.fl-action');
+    expect(overlay).toBeGreaterThan(0);
+    expect(overlay).toBeLessThan(z('.fl-waiting-region'));
+    expect(overlay).toBeLessThan(z('.fl-prompt'));
+    expect(overlay).toBeLessThan(z('.fl-notice'));
+    expect(overlay).toBeLessThan(z('.fl-zoom'));
+    expect(/\.fl-action \{[^}]*pointer-events: none/.exec(css)).not.toBeNull();
+
+    // A hand card can still be played while the overlay is up.
+    seed(midView({ resolving: ['a-pillage'] }));
+    render(<Table />);
+    expect(screen.getByTestId('action-overlay')).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('region', { name: 'Your hand' })).getByRole('button', { name: /Bread/ }));
+    expect(mocks.callFunction).not.toHaveBeenCalled(); // A click opens the zoom; Enter plays.
+  });
+
+  it('is gone when the game ends', () => {
+    seed(bensTurn({ resolving: ['a-fair-trade'] }));
+    render(<Table />);
+    update(bensTurn({ resolving: [], winner: 'ben', ended: 'win', version: 30 }));
+    expect(screen.queryByTestId('action-overlay')).toBeNull();
+  });
+});
+
+describe('Reduced motion', () => {
+  it('uses movement by default', () => {
+    mockReducedMotion(false);
+    seed(bensTurn({ resolving: ['a-fair-trade'] }));
+    render(<Table />);
+    expect(screen.getByTestId('action-main')).toHaveAttribute('data-motion', 'move');
+    const hand = screen.getByRole('region', { name: 'Your hand' });
+    expect(hand.querySelector('[data-card-id="k-bread"]')).toHaveAttribute('data-motion', 'move');
+  });
+
+  it('fades only, with no movement, when the player asks for reduced motion', () => {
+    mockReducedMotion(true);
+    seed(bensTurn({ resolving: ['a-fair-trade'] }));
+    render(<Table />);
+    expect(screen.getByTestId('action-main')).toHaveAttribute('data-motion', 'fade');
+    const hand = screen.getByRole('region', { name: 'Your hand' });
+    expect(hand.querySelector('[data-card-id="k-bread"]')).toHaveAttribute('data-motion', 'fade');
+    for (const el of document.querySelectorAll('[data-motion]')) expect(el).toHaveAttribute('data-motion', 'fade');
+  });
+
+  it('motion props hold no movement under reduced motion', () => {
+    const moving = ['x', 'y', 'scale', 'rotate'];
+    const still = cardMotion(true);
+    expect(still.layoutId).toBeUndefined();
+    for (const props of [still, overlayMotion(true)]) {
+      for (const state of [props.initial, props.animate, props.exit]) {
+        if (state && typeof state === 'object') for (const k of moving) expect(state).not.toHaveProperty(k);
+      }
+    }
+    expect(cardMotion(false, 'k-bread').layoutId).toBe('k-bread');
+    expect(overlayMotion(false).initial).toHaveProperty('scale');
+  });
+});
+
+describe('Win sequence', () => {
+  const won = (over: Partial<PlayerView> = {}) => bensTurn({ winner: 'ben', ended: 'win', version: 40, ...over });
+
+  it('raises the winning Goal and the winner Keepers to the centre, then calls onWinDone', async () => {
+    const onWinDone = vi.fn();
+    seed(bensTurn());
+    render(<Table onWinDone={onWinDone} />);
+    update(won());
+    const rise = screen.getByTestId('win-rise');
+    expect(rise).toHaveTextContent('Ben wins');
+    expect(within(rise).getByText('The Feast')).toBeInTheDocument();
+    expect(within(rise).getByText('Torch')).toBeInTheDocument();
+    expect(within(rise).getByText('Sword')).toBeInTheDocument();
+    expect(onWinDone).not.toHaveBeenCalled();
+    await waitFor(() => expect(onWinDone).toHaveBeenCalledTimes(1), { timeout: 4000 });
+    expect(screen.getByTestId('table')).toHaveAttribute('data-win', 'done');
+  });
+
+  it('leaves Creepers out of the rising cards', () => {
+    seed(won({ players: midView().players.map((p) => (p.id === 'ben' ? { ...p, inPlay: ['k-torch', 'c-taxes'] } : p)) }));
+    render(<Table />);
+    expect(within(screen.getByTestId('win-rise')).queryByText('Taxes')).toBeNull();
+  });
+
+  it('under reduced motion fades and reaches the end quickly', async () => {
+    mockReducedMotion(true);
+    const onWinDone = vi.fn();
+    seed(won());
+    render(<Table onWinDone={onWinDone} />);
+    for (const el of screen.getByTestId('win-rise').querySelectorAll('[data-motion]')) expect(el).toHaveAttribute('data-motion', 'fade');
+    await waitFor(() => expect(onWinDone).toHaveBeenCalledTimes(1), { timeout: 700 });
+  });
+
+  it('has no rise for a game that ended without a winner', () => {
+    seed(bensTurn({ ended: 'not-enough-players', version: 40 }));
+    render(<Table />);
+    expect(screen.queryByTestId('win-rise')).toBeNull();
+  });
+});
+
+describe('Sound', () => {
+  it('stays silent before the first user gesture, then plays soft generated tones', () => {
+    sound.installAudioUnlock();
+    sound.play('turn');
+    expect(FakeAudioContext.instances).toHaveLength(0);
+    fireEvent.pointerDown(window);
+    sound.play('turn');
+    expect(FakeAudioContext.instances).toHaveLength(1);
+    expect(played('turn')).toBe(true);
+  });
+
+  it('does nothing without the Web Audio API', () => {
+    delete (globalThis as { AudioContext?: unknown }).AudioContext;
+    sound.unlockAudio();
+    expect(() => sound.play('win')).not.toThrow();
+  });
+
+  it('plays nothing while muted', () => {
+    sound.unlockAudio();
+    sound.setMuted(true);
+    sound.play('draw');
+    expect(firstNotes()).toHaveLength(0);
+  });
+
+  it('the mute button is a toggle that persists across reloads', async () => {
+    seed(midView());
+    const { unmount } = render(<Table />);
+    const btn = screen.getByRole('button', { name: 'Mute sound' });
+    expect(btn).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(btn);
+    expect(btn).toHaveAttribute('aria-pressed', 'true');
+    expect(localStorage.getItem('floww.muted')).toBe('1');
+    unmount();
+
+    // A reload reads the saved setting.
+    vi.resetModules();
+    const fresh = await import('../../src/sound/sound.ts');
+    expect(fresh.isMuted()).toBe(true);
+    sound.resetSoundForTests();
+    render(<Table />);
+    expect(screen.getByRole('button', { name: 'Mute sound' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('plays turn and draw when my turn starts with new cards, action when the overlay opens, play when I play', async () => {
+    sound.unlockAudio();
+    const theirs = bensTurn({ hand: ['k-bread', 'k-lute'] });
+    seed(theirs);
+    render(<Table />);
+    expect(firstNotes()).toHaveLength(0);
+
+    const mine = midView({ hand: ['k-bread', 'k-lute', 'a-fair-trade', 'g-charge'], version: theirs.version + 1 });
+    update(mine);
+    expect(played('turn')).toBe(true);
+    await waitFor(() => expect(played('draw')).toBe(true));
+
+    update(midView({ ...mine, resolving: ['a-pillage'], version: mine.version + 1 }));
+    expect(played('action')).toBe(true);
+
+    update(midView({ ...mine, version: mine.version + 2 }));
+    const card = within(screen.getByRole('region', { name: 'Your hand' })).getByRole('button', { name: /Bread/ });
+    card.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(played('play')).toBe(true);
+  });
+
+  it('plays win when someone wins', () => {
+    sound.unlockAudio();
+    seed(bensTurn());
+    render(<Table />);
+    update(bensTurn({ winner: 'ben', ended: 'win', version: 50 }));
+    expect(played('win')).toBe(true);
+  });
+});

@@ -2,16 +2,21 @@
 // my hand and the game log. It joins the game's realtime topic while it is shown and sends moves to
 // play-move with the version of the view it shows. The server decides everything; this screen only shows
 // the view and its hints.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MotionConfig } from 'framer-motion';
 import { callFunction, errorMessage } from '../lib/api.ts';
 import { reloadGame, subscribeGame } from '../lib/realtime.ts';
 import { sessionStore, useSession } from '../state/session.ts';
-import type { CardId, Move } from '../../supabase/functions/_shared/rules/types.ts';
+import type { CardId, Move, PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
+import { installAudioUnlock, play as playSound } from '../sound/sound.ts';
+import { ActionOverlay } from '../table/ActionOverlay.tsx';
 import { CardZoom } from '../table/CardZoom.tsx';
 import { Felt } from '../table/Felt.tsx';
 import { GameLog } from '../table/GameLog.tsx';
 import { Hand } from '../table/Hand.tsx';
 import { InPlay } from '../table/InPlay.tsx';
+import { MuteButton } from '../table/MuteButton.tsx';
+import { arrivals, TableMotionProvider, usePrefersReducedMotion, type Origin } from '../table/motion.tsx';
 import { Opponents, useRemovable } from '../table/Opponents.tsx';
 import { PromptModal } from '../table/PromptModal.tsx';
 import { StatusBar } from '../table/StatusBar.tsx';
@@ -19,6 +24,7 @@ import { Timer } from '../table/Timer.tsx';
 import { WaitingBanner } from '../table/WaitingBanner.tsx';
 import { disabledReason } from '../table/reasons.ts';
 import type { ZoomFrom } from '../table/types.ts';
+import { WinRise } from '../table/WinRise.tsx';
 import '../table/table.css';
 
 export const STALE_NOTICE = 'Someone moved first. The table is updated.';
@@ -28,13 +34,72 @@ export const BUSY_TIMEOUT_MS = 4000;
 
 const WHEEL: CardId = 'r-fortunes-wheel';
 
-export function Table() {
+/** Delay between the turn sound and the draw sound when both come with the same view, in ms. */
+const DRAW_AFTER_TURN_MS = 180;
+
+/**
+ * Table sounds from view changes: 'turn' when my turn starts, 'draw' when my hand grows at the start of my
+ * turn, and 'win' when someone wins. 'play' and 'action' are played where those happen.
+ */
+function useTableSounds(view: PlayerView | null) {
+  const prev = useRef<PlayerView | null>(null);
+  useEffect(() => {
+    const p = prev.current;
+    prev.current = view;
+    if (!p || !view) return;
+    if (view.winner && !p.winner) {
+      playSound('win');
+      return;
+    }
+    if (view.ended) return;
+    const mine = view.turn.player === view.me;
+    const started = mine && p.turn.player !== view.me;
+    if (started) playSound('turn');
+    const drew = mine && view.hand.length > p.hand.length && (started || (view.turn.plays === 0 && p.turn.plays === 0));
+    if (!drew) return;
+    if (!started) return playSound('draw');
+    const timer = setTimeout(() => playSound('draw'), DRAW_AFTER_TURN_MS);
+    return () => clearTimeout(timer);
+  }, [view]);
+}
+
+export interface TableProps {
+  /** Called once the win sequence has finished; the End screen takes over from there. */
+  onWinDone?: () => void;
+}
+
+export function Table({ onWinDone }: TableProps = {}) {
   const room = useSession((s) => s.room);
   const gameId = room?.currentGameId ?? null;
   const view = useSession((s) => s.view);
   const log = useSession((s) => s.log);
   const notice = useSession((s) => s.notice);
   const online = useSession((s) => s.online);
+
+  // Motion: the cards that came from a hidden place in this view, worked out while rendering so they fly in
+  // in the same commit as the view. The view stays the truth; motion only decorates it.
+  const reduced = usePrefersReducedMotion();
+  const [moved, setMoved] = useState<{ view: PlayerView | null; arrivals: Map<CardId, Origin> }>(() => ({ view, arrivals: new Map() }));
+  let arrived = moved.arrivals;
+  if (moved.view !== view) {
+    arrived = view ? arrivals(moved.view, view) : new Map();
+    setMoved({ view, arrivals: arrived });
+  }
+  const motionValue = useMemo(() => ({ reduced, arrivals: arrived }), [reduced, arrived]);
+
+  // Sound: unlocked by the first gesture on the page, then played on view changes.
+  useEffect(() => installAudioUnlock(), []);
+  useTableSounds(view);
+
+  // The win sequence runs once per game; the End screen (Task 9) follows onWinDone.
+  const [winDone, setWinDone] = useState(false);
+  const winDoneRef = useRef(onWinDone);
+  winDoneRef.current = onWinDone;
+  const finishWin = useCallback(() => {
+    setWinDone(true);
+    winDoneRef.current?.();
+  }, []);
+  useEffect(() => setWinDone(false), [gameId]);
 
   // Follow the room's current game: its view and log come in over realtime.
   useEffect(() => {
@@ -116,6 +181,7 @@ export function Table() {
       if (busyRef.current) return;
       const hand = sessionStore.getState().view?.hand ?? [];
       played.current = { id: card, index: Math.max(0, hand.indexOf(card)) };
+      playSound('play');
       void send({ type: 'play', card });
     },
     [send],
@@ -190,9 +256,12 @@ export function Table() {
   const zoomInHand = zoom !== null && zoom.from === 'hand' && view.hand.includes(zoom.id);
   // My open prompt, one at a time; the server lists them in the order they were made.
   const prompt = view.ended ? undefined : view.myPrompts[0];
+  const won = view.ended === 'win' && view.winner !== null;
 
   return (
-    <main className="fl-table" data-testid="table">
+    <TableMotionProvider value={motionValue}>
+    <MotionConfig reducedMotion={reduced ? 'always' : 'never'}>
+    <main className="fl-table" data-testid="table" data-win={won ? (winDone ? 'done' : 'rising') : undefined}>
       <header className="fl-table__header">
         <div className="fl-table__brand">
           <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#E6C45A" strokeWidth="1.6" aria-hidden="true">
@@ -204,6 +273,7 @@ export function Table() {
         </div>
         <div className="fl-table__tools" data-slot="timer">
           <Timer view={view} />
+          <MuteButton />
         </div>
       </header>
 
@@ -221,7 +291,14 @@ export function Table() {
         <Felt view={view} wheel={wheel} onZoom={openZoom} />
         <WaitingBanner view={view} />
       </div>
-      <StatusBar view={view} busy={busy} onMove={(m) => void send(m)} />
+      <StatusBar
+        view={view}
+        busy={busy}
+        onMove={(m) => {
+          if (m.type === 'play-random' && !busyRef.current) playSound('play');
+          void send(m);
+        }}
+      />
 
       <div className="fl-table__mine">
         <InPlay cards={me?.inPlay ?? []} wheel={wheel} onZoom={openZoom} />
@@ -229,7 +306,6 @@ export function Table() {
         <GameLog log={log} players={view.players.map((p) => p.name)} />
       </div>
 
-      {/* Task 8 mounts the Action overlay and its animations in the overlay slot. */}
       <div className="fl-table__prompt" data-slot="prompt">
         {prompt && (
           <PromptModal
@@ -245,7 +321,11 @@ export function Table() {
           />
         )}
       </div>
-      <div className="fl-table__overlay" data-slot="overlay" />
+      {/* The Action overlay and the win sequence: decoration only, below prompts, the notice and the zoom. */}
+      <div className="fl-table__overlay" data-slot="overlay">
+        <ActionOverlay view={view} wheel={wheel} />
+        {won && <WinRise key={`${gameId}:${view.winner}`} view={view} wheel={wheel} onDone={finishWin} />}
+      </div>
 
       {zoom && (
         <CardZoom
@@ -260,5 +340,7 @@ export function Table() {
         />
       )}
     </main>
+    </MotionConfig>
+    </TableMotionProvider>
   );
 }

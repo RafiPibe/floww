@@ -4,19 +4,28 @@
 import type { CSSProperties } from 'react';
 import { Card, CardBack } from '../cards/Card.tsx';
 import type { CardId, PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
+import { CARDS } from '../../supabase/functions/_shared/rules/cards/index.ts';
+import { Movable } from './motion.tsx';
 import type { OpenZoom } from './types.ts';
 
 const BASIC_RULES_ID: CardId = 'basic-rules';
 
 const w = (v: string) => ({ '--w': v }) as CSSProperties;
 
-function TableCard({ id, width, wheel, onZoom, size = 'hand' }: { id: CardId; width: string; wheel: boolean; onZoom: OpenZoom; size?: 'hand' | 'small' }) {
-  return <Card id={id} size={size} wheel={wheel} style={w(width)} onActivate={() => onZoom(id, 'table')} />;
+/** A face-up table card. It moves between places with its card id; the Basic Rules slide to the Charter that way. */
+function TableCard({ id, width, wheel, onZoom, size = 'hand', shared = true }: { id: CardId; width: string; wheel: boolean; onZoom: OpenZoom; size?: 'hand' | 'small'; shared?: boolean }) {
+  return (
+    <Movable id={id} shared={shared} arrive={shared}>
+      <Card id={id} size={size} wheel={wheel} style={w(width)} onActivate={() => onZoom(id, 'table')} />
+    </Movable>
+  );
 }
 
 export function Felt({ view, wheel, onZoom }: { view: PlayerView; wheel: boolean; onZoom: OpenZoom }) {
   const start = view.rules.length === 0;
   const top = view.discard[view.discard.length - 1];
+  // An Action reaches the pile from the Action overlay, which flies its own copy here.
+  const topIsAction = top !== undefined && CARDS[top]?.type === 'action';
   const manyRules = view.rules.length > 3;
   return (
     <section className={['fl-felt', start && 'fl-felt--start'].filter(Boolean).join(' ')} aria-label="Table">
@@ -55,13 +64,13 @@ export function Felt({ view, wheel, onZoom }: { view: PlayerView; wheel: boolean
         )}
       </section>
       <div className="fl-piles">
-        <div className="fl-pile">
+        <div className="fl-pile" data-anchor="deck">
           <CardBack size="small" style={w('var(--fl-pile-w)')} />
           <span>Deck {view.deckCount}</span>
         </div>
-        <section className="fl-pile" aria-label="Discard">
+        <section className="fl-pile" aria-label="Discard" data-anchor="discard">
           {top ? (
-            <TableCard id={top} size="small" width="var(--fl-pile-w)" wheel={wheel} onZoom={onZoom} />
+            <TableCard key={top} id={top} size="small" width="var(--fl-pile-w)" wheel={wheel} onZoom={onZoom} shared={!topIsAction} />
           ) : (
             <div className="fl-pile__empty">Empty</div>
           )}
