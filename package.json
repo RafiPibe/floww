@@ -29,6 +29,9 @@
   },
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
     "framer-motion": "^14.14.0",
