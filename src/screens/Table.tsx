@@ -241,6 +241,7 @@ export function Table() {
             suspended={zoom !== null}
             onAnswer={(choice) => void send({ type: 'answer', promptId: prompt.id, choice })}
             onZoom={openZoom}
+            fallbackFocus={handRef}
           />
         )}
       </div>

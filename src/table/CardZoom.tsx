@@ -25,6 +25,11 @@ export function CardZoom({ id, wheel, hand, onPlay, onClose }: CardZoomProps) {
     first.current?.focus();
   }, []);
 
+  // When the Play button goes (a new view made the card unplayable), the focus stays in the zoom on Close.
+  useEffect(() => {
+    if (box.current && !box.current.contains(document.activeElement)) first.current?.focus();
+  }, [playable]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {

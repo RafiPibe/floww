@@ -530,3 +530,111 @@ describe('Remove button', () => {
     expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull();
   });
 });
+
+describe('Fix round 1', () => {
+  it('a prompt that arrives while a card zoom is open leaves the focus in the zoom until it closes', async () => {
+    seed(midView());
+    const user = userEvent.setup();
+    render(<Table />);
+    // A card on the table, so the zoom has no Play button that the new view could take away.
+    await user.click(screen.getByRole('button', { name: 'Torch, Keeper' }));
+    const zoom = screen.getByRole('dialog', { name: 'Torch' });
+    expect(zoom.contains(document.activeElement)).toBe(true);
+    update(withPrompt(prompt({ kind: 'choose-player', options: ['ben', 'cara'] }), { version: 18 }));
+    const promptDialog = screen.getByRole('dialog', { name: 'Choose a player' });
+    expect(zoom.contains(document.activeElement)).toBe(true);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Torch' })).toBeNull();
+    expect(promptDialog.contains(document.activeElement)).toBe(true);
+  });
+
+  it('a zoom from my hand keeps the focus on Close when a new view takes its Play button away', async () => {
+    seed(midView());
+    const user = userEvent.setup();
+    render(<Table />);
+    await user.click(within(screen.getByRole('region', { name: 'Your hand' })).getByRole('button', { name: /Lute/ }));
+    const zoom = screen.getByRole('dialog', { name: 'Lute' });
+    expect(within(zoom).getByRole('button', { name: 'Play Lute' })).toHaveFocus();
+    update(withPrompt(prompt({ kind: 'choose-player', options: ['ben', 'cara'] }), { version: 18 }));
+    expect(within(zoom).getByRole('button', { name: 'Close' })).toHaveFocus();
+  });
+
+  it('after answering, the focus goes to the hand when the element it came from is gone', async () => {
+    seed(withPrompt(prompt({ kind: 'choose-player', options: ['ben', 'cara'] })));
+    const user = userEvent.setup();
+    render(<Table />);
+    await user.click(option(/^Ben/));
+    await user.click(confirm());
+    update(midView({ version: 18 }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Your hand' })).toHaveFocus();
+  });
+
+  it('after answering, the focus goes back to the element it came from when that is still there', async () => {
+    const none = { playable: [], canEndTurn: false, mustPlayRandom: false, usable: [] };
+    seed(midView({ hints: none }));
+    const user = userEvent.setup();
+    render(<Table />);
+    const lute = within(screen.getByRole('region', { name: 'Your hand' })).getByRole('button', { name: /Lute/ });
+    lute.focus();
+    update(withPrompt(prompt({ kind: 'choose-player', options: ['ben', 'cara'] }), { version: 18 }));
+    await user.click(option(/^Ben/));
+    await user.click(confirm());
+    update(midView({ version: 19, hints: none }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Your hand' })).getByRole('button', { name: /Lute/ })).toHaveFocus();
+  });
+});
+
+describe('Fix round 1: claims', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+  });
+
+  it("claims another player's passed prompt deadline from view.waitingDeadline", async () => {
+    seed(midView({ waitingOn: ['ben'], waitingDeadline: T0 + 2000, turn: { ...midView().turn, deadline: null, pausedRemainingMs: 30_000 } }));
+    render(<Table />);
+    await act(async () => vi.advanceTimersByTime(2900));
+    expect(calls('claim-timeout')).toHaveLength(0);
+    await act(async () => vi.advanceTimersByTime(500));
+    expect(calls('claim-timeout')).toEqual([['claim-timeout', { roomId: ROOM_ID }]]);
+    await act(async () => vi.advanceTimersByTime(20_000));
+    expect(calls('claim-timeout')).toHaveLength(1);
+  });
+
+  it('retries a failed claim (offline, server-error, stale-version) no more than once every 2 s', async () => {
+    const results = [
+      { ok: false, error: 'offline', status: 0 },
+      { ok: false, error: 'server-error', status: 500 },
+      { ok: false, error: 'stale-version', status: 409 },
+      { ok: true, data: { version: 18 } },
+    ];
+    mocks.callFunction.mockImplementation(() => Promise.resolve(results.shift() ?? { ok: true, data: { version: 18 } }));
+    seed(midView({ turn: { ...midView().turn, deadline: T0 - 5000 } }));
+    render(<Table />);
+    await act(async () => vi.advanceTimersByTime(500));
+    expect(calls('claim-timeout')).toHaveLength(1);
+    await act(async () => vi.advanceTimersByTime(1250));
+    expect(calls('claim-timeout')).toHaveLength(1);
+    await act(async () => vi.advanceTimersByTime(1000));
+    expect(calls('claim-timeout')).toHaveLength(2);
+    await act(async () => vi.advanceTimersByTime(2000));
+    expect(calls('claim-timeout')).toHaveLength(3);
+    await act(async () => vi.advanceTimersByTime(2000));
+    expect(calls('claim-timeout')).toHaveLength(4);
+    // Once the server took it, the deadline is done.
+    await act(async () => vi.advanceTimersByTime(20_000));
+    expect(calls('claim-timeout')).toHaveLength(4);
+  });
+
+  it('does not retry after too-early or another error', async () => {
+    mocks.callFunction.mockResolvedValue({ ok: false, error: 'not-a-member', status: 400 });
+    seed(midView({ turn: { ...midView().turn, deadline: T0 - 5000 } }));
+    render(<Table />);
+    await act(async () => vi.advanceTimersByTime(20_000));
+    expect(calls('claim-timeout')).toHaveLength(1);
+    expect(screen.getByText(errorMessage('not-a-member'))).toBeInTheDocument();
+  });
+});
+

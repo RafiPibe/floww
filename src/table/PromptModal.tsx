@@ -3,7 +3,7 @@
 // checks the engine makes (validateAnswer in supabase/functions/_shared/rules/prompts.ts). The answer is sent
 // as { type: 'answer', promptId, choice } through the table's move path. An answer is required, so Escape
 // does not close the dialog, but any card in it can be opened large to read.
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Card } from '../cards/Card.tsx';
 import { CARDS } from '../../supabase/functions/_shared/rules/cards/index.ts';
 import type { CardId, CardType, PlayerView, PromptView } from '../../supabase/functions/_shared/rules/types.ts';
@@ -21,6 +21,16 @@ export interface PromptModalProps {
   suspended: boolean;
   onAnswer: (choice: string[]) => void;
   onZoom: OpenZoom;
+  /** Where the focus goes when the prompt closes and the element it came from is gone (the hand region). */
+  fallbackFocus?: RefObject<HTMLElement | null>;
+}
+
+/** True when an element is still on the page and can take the focus. */
+function canFocus(el: HTMLElement | null): el is HTMLElement {
+  if (!el || !el.isConnected || el === document.body) return false;
+  if ((el as HTMLButtonElement).disabled) return false;
+  if (el.closest('[inert], [hidden], [aria-hidden="true"]')) return false;
+  return el.tabIndex >= 0 || el.hasAttribute('tabindex');
 }
 
 /** A card type word or card name in its type color; the word itself is always there. */
@@ -72,7 +82,7 @@ function initial(name: string): string {
   return name.trim().charAt(0).toUpperCase() || '?';
 }
 
-export function PromptModal({ prompt, view, wheel, busy, suspended, onAnswer, onZoom }: PromptModalProps) {
+export function PromptModal({ prompt, view, wheel, busy, suspended, onAnswer, onZoom, fallbackFocus }: PromptModalProps) {
   const titleId = useId();
   const helpId = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -86,15 +96,22 @@ export function PromptModal({ prompt, view, wheel, busy, suspended, onAnswer, on
   const nameOf = (id: string) => (id === view.me ? 'You' : view.players.find((p) => p.id === id)?.name ?? 'A player');
   const cardName = (id: string) => CARDS[id]?.name ?? id;
 
-  // Move the focus into the dialog when it opens, and give it back when it closes.
+  // Move the focus into the dialog when it opens, and give it back when it closes. While a card zoom is open
+  // the zoom keeps the focus; the trap below moves it in once the zoom closes.
+  const suspendedRef = useRef(suspended);
+  suspendedRef.current = suspended;
   useEffect(() => {
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const first = box.current?.querySelector<HTMLElement>('button:not([disabled])');
-    (first ?? box.current)?.focus();
+    if (!suspendedRef.current) {
+      const first = box.current?.querySelector<HTMLElement>('button:not([disabled])');
+      (first ?? box.current)?.focus();
+    }
     return () => {
-      if (before && before.isConnected && before !== document.body) before.focus();
+      // The element may have left with the answer (a card played or discarded); then the hand takes the focus.
+      if (canFocus(before)) before.focus();
+      else fallbackFocus?.current?.focus();
     };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep Tab inside the dialog, and pull the focus back if it lands outside while no zoom is open.
   useEffect(() => {
