@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { CardId, GameState, Move, PlayerId } from '../../supabase/functions/_shared/rules/index.ts';
 import {
-  ALL_CARD_IDS, applyMove, card, createGame, legalMoves, privateLog, publicLog, removeRule, toPlayerView,
+  ALL_CARD_IDS, applyMove, card, createGame, createPrompt, legalMoves, privateLog, publicLog, removeRule, toPlayerView,
 } from '../../supabase/functions/_shared/rules/internal.ts';
 import { scenario, seed4 } from './helpers.ts';
 
@@ -225,4 +225,27 @@ test('index.ts exports only the public API', async () => {
     'STEP_CAP', 'TURN_TIMER_OPTIONS', 'applyMove', 'card', 'checkMove', 'createGame', 'isMove', 'legalMoves',
     'privateLog', 'publicLog', 'removePlayer', 'resolveTimeout', 'toPlayerView',
   ].sort());
+});
+
+test('view: waitingDeadline is the earliest open prompt deadline, the same for every viewer', () => {
+  const s = scenario({ timer: 60000, players: ['a', 'b', 'c'], hands: { a: ['k-sword'], b: ['k-ale', 'k-bread'], c: ['k-lute'] } });
+  expect(toPlayerView(s, 'a').waitingDeadline).toBeNull();
+  const resume = { handler: 'limit-discard', data: { limit: 'hand' } };
+  createPrompt(s, { player: 'c', kind: 'discard-to-limit', options: ['k-lute'], min: 1, max: 1, resume }, 5000);
+  createPrompt(s, { player: 'b', kind: 'discard-to-limit', options: ['k-ale', 'k-bread'], min: 1, max: 1, resume }, 2000);
+  // The turn player's own prompt has no deadline and does not count.
+  createPrompt(s, { player: 'a', kind: 'discard-to-limit', options: ['k-sword'], min: 1, max: 1, resume }, 1000);
+  for (const p of ['a', 'b', 'c']) {
+    const v = toPlayerView(s, p);
+    expect(v.waitingDeadline).toBe(2000 + 60000);
+    expect(JSON.parse(JSON.stringify(v))).toEqual(v);
+  }
+});
+
+test('view: waitingDeadline is null with prompts but no turn timer', () => {
+  const s = scenario({ rules: ['r-double-quest', 'r-two-deeds'], goals: ['g-charge', 'g-the-feast'] });
+  removeRule(s, 'r-double-quest', 'b', 0);
+  expect(toPlayerView(s, 'a').waitingOn).toEqual(['b']);
+  expect(toPlayerView(s, 'a').waitingDeadline).toBeNull();
+  expect(toPlayerView(s, 'b').waitingDeadline).toBeNull();
 });

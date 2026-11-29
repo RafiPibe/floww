@@ -9,12 +9,14 @@ function copy<T>(x: T): T { return JSON.parse(JSON.stringify(x)) as T; }
 
 /**
  * The view for player p. Other hands are counts only, the deck is a count only, and `staging` is shown only to
- * `turn.player`. `myPrompts` are p's open prompts without their resume handler and data; `waitingOn` lists every player with an open prompt (seat order).
+ * `turn.player`. `myPrompts` are p's open prompts without their resume handler and data; `waitingOn` lists every player with an open prompt (seat order), and
+ * `waitingDeadline` is the earliest deadline among all open prompts (null when none has one).
  * JSON-only. Throws for an unknown player.
  */
 export function toPlayerView(s: GameState, p: PlayerId): PlayerView {
   const me = getPlayer(s, p);
   const waiting = new Set(s.pending.map(pr => pr.player));
+  const deadlines = s.pending.flatMap(pr => (pr.deadline === null ? [] : [pr.deadline]));
   // Hints come from legalMoves. With any prompt open, legalMoves gives answers only, so hints stay empty then.
   const moves = s.pending.length > 0 ? [] : legalMoves(s, p);
   const hints: PlayerView['hints'] = {
@@ -50,6 +52,7 @@ export function toPlayerView(s: GameState, p: PlayerId): PlayerView {
       targets: pr.targets ? [...pr.targets] : null, deadline: pr.deadline,
     })),
     waitingOn: s.players.filter(x => waiting.has(x.id)).map(x => x.id),
+    waitingDeadline: deadlines.length > 0 ? Math.min(...deadlines) : null,
     winner: s.winner,
     ended: s.ended,
     version: s.version,

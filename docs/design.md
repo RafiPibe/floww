@@ -291,7 +291,7 @@ All tables have RLS enabled.
 | `player_views` | game id, user id, view (JSON), version number | Only the row where user id = `auth.uid()` | Edge Functions only |
 | `game_log` | game id, sequence number, public log entry | Room members | Edge Functions only |
 
-A player view has the player's own hand, the number of cards in each other hand, all cards in play, the rules, the goals, the deck size, the discard pile, whose turn it is, and any prompt for this player. It never has other hands or the deck order.
+A player view has the player's own hand, the number of cards in each other hand, all cards in play, the rules, the goals, the deck size, the discard pile, whose turn it is, any prompt for this player, who the game waits on, and the earliest deadline of all open prompts (so any player can claim a timeout). It never has other hands or the deck order.
 
 The public log must not show hidden card names. Example: "Ana drew 2 cards". It does not say which cards.
 
