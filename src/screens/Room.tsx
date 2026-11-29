@@ -77,6 +77,7 @@ export function Room() {
   const roomClosed = useSession((s) => s.roomClosed);
   const view = useSession((s) => s.view);
   const viewGame = useSession((s) => s.gameId);
+  const leavingGame = useSession((s) => s.leavingGame);
   const reduced = usePrefersReducedMotion();
   const currentGame = room?.currentGameId ?? null;
 
@@ -95,7 +96,8 @@ export function Room() {
   const ended = view && viewGame !== null && viewGame === currentGame ? view.ended : null;
   const live = currentGame !== null && watched.current.has(currentGame);
   const rises = ended === 'win' && view?.winner != null && live && !reduced;
-  const showEnd = ended !== null && (!rises || risen === currentGame);
+  // While my own leave is in flight the Table stays, so an ending caused by my leaving is never shown to me.
+  const showEnd = ended !== null && (!rises || risen === currentGame) && !leavingGame;
 
   // Under reduced motion the Table never shows the ended view, so the win sound is played here.
   const sounded = useRef<string | null>(null);

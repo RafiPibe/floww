@@ -23,6 +23,8 @@ export interface PromptModalProps {
   onZoom: OpenZoom;
   /** Where the focus goes when the prompt closes and the element it came from is gone (the hand region). */
   fallbackFocus?: RefObject<HTMLElement | null>;
+  /** Opens the leave confirmation; the prompt covers the header's Leave, so it offers its own. */
+  onLeave?: () => void;
 }
 
 /** True when an element is still on the page and can take the focus. */
@@ -82,7 +84,7 @@ function initial(name: string): string {
   return name.trim().charAt(0).toUpperCase() || '?';
 }
 
-export function PromptModal({ prompt, view, wheel, busy, suspended, onAnswer, onZoom, fallbackFocus }: PromptModalProps) {
+export function PromptModal({ prompt, view, wheel, busy, suspended, onAnswer, onZoom, fallbackFocus, onLeave }: PromptModalProps) {
   const titleId = useId();
   const helpId = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -365,6 +367,11 @@ export function PromptModal({ prompt, view, wheel, busy, suspended, onAnswer, on
         <p id={helpId} className="fl-prompt__help">{help}</p>
         {body}
         <div className="fl-prompt__foot">
+          {onLeave && (
+            <button type="button" className="fl-prompt__leave" onClick={onLeave}>
+              Leave game
+            </button>
+          )}
           {count && <span className="fl-prompt__count">{count}</span>}
           <button
             type="button"

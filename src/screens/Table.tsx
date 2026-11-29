@@ -259,12 +259,16 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
   }, []);
   const removable = useRemovable(view);
 
-  // Leaving during a game asks first, then leave-room marks me gone and the Room goes Home.
+  // Leaving during a game asks first, then leave-room marks me gone and the Room goes Home. While the call
+  // is in flight the store's leavingGame flag keeps this Table (and the dialog) on screen, even if my view
+  // ends first (a 2 player game ends with not-enough-players as I leave), so I never see the End screen.
   const [leaving, setLeaving] = useState<{ busy: boolean; error: string | null } | null>(null);
+  const openLeave = useCallback(() => setLeaving({ busy: false, error: null }), []);
   const leave = useCallback(async () => {
     const roomId = sessionStore.getState().room?.id;
     if (!roomId) return;
     setLeaving({ busy: true, error: null });
+    sessionStore.getState().setLeavingGame(true);
     let result;
     try {
       result = await callFunction('leave-room', { roomId });
@@ -272,9 +276,11 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
       result = { ok: false as const, error: 'server-error', status: 0 };
     }
     if (!result.ok && result.error !== 'not-a-member') {
+      sessionStore.getState().setLeavingGame(false);
       setLeaving({ busy: false, error: errorMessage(result.error) });
       return;
     }
+    // reset() also clears leavingGame.
     sessionStore.getState().reset();
     onLeft?.();
   }, [onLeft]);
@@ -312,7 +318,7 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
         <div className="fl-table__tools" data-slot="timer">
           <Timer view={view} />
           <MuteButton />
-          <button type="button" className="fl-leave" aria-label="Leave game" onClick={() => setLeaving({ busy: false, error: null })}>
+          <button type="button" className="fl-leave" aria-label="Leave game" onClick={openLeave}>
             Leave
           </button>
         </div>
@@ -359,6 +365,7 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
             onAnswer={(choice) => void send({ type: 'answer', promptId: prompt.id, choice })}
             onZoom={openZoom}
             fallbackFocus={handRef}
+            onLeave={openLeave}
           />
         )}
       </div>

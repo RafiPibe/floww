@@ -8,28 +8,15 @@ import { callFunction, errorMessage, serverNow } from '../lib/api.ts';
 import { canStart } from '../lib/hostPick.ts';
 import { sessionStore, useSession } from '../state/session.ts';
 import { typeColor } from '../theme.ts';
+import { winningCards } from '../table/winningCards.ts';
 import { CARDS } from '../../supabase/functions/_shared/rules/cards/index.ts';
-import type { CardId, PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
+import type { CardId } from '../../supabase/functions/_shared/rules/types.ts';
 import { ErrorLine, useClock } from './shared.tsx';
 import './screens.css';
 
 const WHEEL: CardId = 'r-fortunes-wheel';
 
-/**
- * The winner's cards that count: their Keepers, plus any Creeper that a Goal on the table names (Slay the
- * Dragon needs the Dragon). Other Creepers are left out.
- */
-export function winningCards(view: PlayerView): CardId[] {
-  const winner = view.players.find((p) => p.id === view.winner);
-  const named = new Set<CardId>();
-  for (const g of view.goals) {
-    const goal = CARDS[g]?.goal;
-    if (goal?.kind === 'pair') for (const c of goal.cards) named.add(c);
-  }
-  return (winner?.inPlay ?? []).filter((id) => CARDS[id]?.type === 'keeper' || (CARDS[id]?.type === 'creeper' && named.has(id)));
-}
-
-function TypeWord({ type, children }: { type: 'goal' | 'keeper'; children: string }) {
+function TypeWord({ type, children }: { type: 'goal' | 'keeper' | 'creeper'; children: string }) {
   return <span style={{ color: typeColor(type) }}>{children}</span>;
 }
 
@@ -53,7 +40,11 @@ export function End({ onLeft }: EndProps) {
   const mine = view.winner === view.me;
   const winnerName = view.players.find((p) => p.id === view.winner)?.name ?? 'Someone';
   const mayRematch = canStart(players, room.hostId, me, Math.max(now, serverNow()));
+  // Players who left are gone for good (a finished room takes no new members), so with fewer than 2 still
+  // here a rematch cannot start. The button stays, as the design asks, but waits.
+  const tooFew = players.filter((p) => !p.left).length < 2;
   const cards = won ? winningCards(view) : [];
+  const withCreeper = cards.some((id) => CARDS[id]?.type === 'creeper');
   // Double Quest: two Goals and the view does not say which one was met, so both are shown.
   const quest = view.goals.length > 1;
 
@@ -114,6 +105,12 @@ export function End({ onLeft }: EndProps) {
               <section className="fl-end__group" aria-labelledby="fl-end-keepers">
                 <h2 id="fl-end-keepers">
                   {mine ? 'Your' : `${winnerName}'s`} <TypeWord type="keeper">Keepers</TypeWord>
+                  {withCreeper && (
+                    <>
+                      {' and '}
+                      <TypeWord type="creeper">Creepers</TypeWord>
+                    </>
+                  )}
                 </h2>
                 <ul className="fl-end__cards">
                   {cards.map((id) => (
@@ -127,11 +124,15 @@ export function End({ onLeft }: EndProps) {
           </div>
         )}
 
-        {!mayRematch && <p className="fl-hint fl-end__wait">Waiting for the host to start a rematch</p>}
+        {tooFew ? (
+          <p className="fl-hint fl-end__wait">A rematch needs at least 2 players. Start a new room from Home.</p>
+        ) : (
+          !mayRematch && <p className="fl-hint fl-end__wait">Waiting for the host to start a rematch</p>
+        )}
         <ErrorLine text={error} />
         <div className="fl-actions fl-end__actions">
           {mayRematch && (
-            <button type="button" className="fl-btn" onClick={rematch} disabled={busy}>
+            <button type="button" className="fl-btn" onClick={rematch} disabled={busy || tooFew}>
               Rematch
             </button>
           )}

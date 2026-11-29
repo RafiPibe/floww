@@ -75,19 +75,20 @@ async function readEnvelopeError(response: Response | undefined): Promise<string
  * tells the connection banner whether the server could be reached.
  */
 export async function callFunction<T>(name: FunctionName, body: object): Promise<CallResult<T>> {
-  const result = await invoke<T>(name, body);
-  noteResult(result);
+  const { result, answered } = await invoke<T>(name, body);
+  noteResult({ ...result, answered });
   return result;
 }
 
-async function invoke<T>(name: FunctionName, body: object): Promise<CallResult<T>> {
+/** One call. `answered` is true when our own function code answered, with data or an error code. */
+async function invoke<T>(name: FunctionName, body: object): Promise<{ result: CallResult<T>; answered: boolean }> {
   const sentAt = Date.now();
   let result: { data: unknown; error: unknown; response?: Response };
   try {
     result = (await supabase.functions.invoke(name, { body })) as typeof result;
   } catch (e) {
-    if (isNetworkError(e)) return OFFLINE;
-    return { ok: false, error: 'server-error', status: 0 };
+    if (isNetworkError(e)) return { result: OFFLINE, answered: false };
+    return { result: { ok: false, error: 'server-error', status: 0 }, answered: false };
   }
   const { data, error } = result;
   const response =
@@ -97,16 +98,16 @@ async function invoke<T>(name: FunctionName, body: object): Promise<CallResult<T
 
   if (!error) {
     const envelope = data as { ok?: unknown; data?: unknown; error?: unknown } | null;
-    if (envelope?.ok === true) return { ok: true, data: envelope.data as T };
+    if (envelope?.ok === true) return { result: { ok: true, data: envelope.data as T }, answered: true };
     if (envelope?.ok === false && typeof envelope.error === 'string') {
-      return { ok: false, error: envelope.error, status: response?.status ?? 200 };
+      return { result: { ok: false, error: envelope.error, status: response?.status ?? 200 }, answered: true };
     }
-    return { ok: false, error: 'server-error', status: response?.status ?? 200 };
+    return { result: { ok: false, error: 'server-error', status: response?.status ?? 200 }, answered: false };
   }
-  if (isNetworkError(error)) return OFFLINE;
+  if (isNetworkError(error)) return { result: OFFLINE, answered: false };
   const status = response?.status ?? 0;
-  const code = (await readEnvelopeError(response)) ?? codeForStatus(status);
-  return { ok: false, error: code, status };
+  const envelopeCode = await readEnvelopeError(response);
+  return { result: { ok: false, error: envelopeCode ?? codeForStatus(status), status }, answered: envelopeCode !== null };
 }
 
 const MESSAGES: Record<ErrorCode, string> = {

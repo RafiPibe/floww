@@ -7,6 +7,7 @@ import { Card } from '../cards/Card.tsx';
 import { CARDS } from '../../supabase/functions/_shared/rules/cards/index.ts';
 import type { CardId, PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
 import { FADE_S, MOVE_S, offsetBetween, useTableMotion } from './motion.tsx';
+import { winningCards } from './winningCards.ts';
 
 /** Seconds between one rising card and the next. */
 const STAGGER_S = 0.08;
@@ -15,11 +16,12 @@ export const WIN_HOLD_MS = 800;
 /** Under reduced motion: the fade, then onDone. */
 export const WIN_REDUCED_MS = 320;
 
-/** The cards that rise: every Goal on the table, then the winner's Keepers (Creepers stay behind). */
+/**
+ * The cards that rise: every Goal on the table, then the winner's winning cards (their Keepers and a Creeper
+ * that a Goal names; other Creepers stay behind). The End screen shows the same cards.
+ */
 export function risingCards(view: PlayerView): CardId[] {
-  const winner = view.players.find((p) => p.id === view.winner);
-  const keepers = (winner?.inPlay ?? []).filter((id) => CARDS[id]?.type === 'keeper');
-  return [...view.goals, ...keepers];
+  return [...view.goals, ...winningCards(view)];
 }
 
 function RiseCard({ id, index, wheel }: { id: CardId; index: number; wheel: boolean }) {

@@ -34,7 +34,7 @@ vi.mock('../../src/lib/realtime.ts', () => ({
 vi.mock('../../src/lib/heartbeat.ts', () => ({ startHeartbeat: mocks.startHeartbeat }));
 
 import { AppRoutes } from '../../src/App.tsx';
-import { healthStore, noteUnreachable, resetHealth } from '../../src/lib/health.ts';
+import { healthStore, noteReachable, noteUnreachable, resetHealth } from '../../src/lib/health.ts';
 import { sessionStore, type RoomDbRow, type RoomPlayerDbRow } from '../../src/state/session.ts';
 import type { PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
 import { GAME_ID, ROOM_ID, midView } from './tableFixtures.ts';
@@ -234,14 +234,23 @@ describe('End screen', () => {
     expect(within(end).queryByRole('region', { name: 'Winning Goal' })).toBeNull();
   });
 
-  it('a Goal that names a Creeper shows that Creeper with the winner cards', async () => {
-    world.room = roomRow({ status: 'finished' });
+  it('a Goal that names a Creeper shows that Creeper with the winner cards, in the rise and on the End screen', async () => {
     const players = midView().players.map((p) => (p.id === 'ben' ? { ...p, inPlay: ['k-sword', 'c-dragon', 'c-taxes'] } : p));
-    world.views[GAME_ID] = benWins({ goals: ['g-slay-the-dragon'], players });
-    member('finished');
+    world.views[GAME_ID] = midView({ goals: ['g-slay-the-dragon'], players });
+    member('playing');
     renderRoom();
-    const end = await endScreen();
-    const cards = within(end).getByRole('region', { name: "Ben's Keepers" });
+    await screen.findByTestId('table');
+    await waitFor(() => expect(sessionStore.getState().view).not.toBeNull());
+    pushView(benWins({ goals: ['g-slay-the-dragon'], players }));
+    const rise = screen.getByTestId('win-rise');
+    expect(within(rise).getByText('Dragon', { selector: '.fl-card__title' })).toBeInTheDocument();
+    expect(within(rise).queryByText('Taxes', { selector: '.fl-card__title' })).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('end')).toBeInTheDocument(), { timeout: 4000 });
+    const end = screen.getByTestId('end');
+    const heading = within(end).getByRole('heading', { name: "Ben's Keepers and Creepers" });
+    expect(within(heading).getByText('Creepers')).toHaveStyle({ color: '#3B2347' });
+    expect(within(heading).getByText('Keepers')).toHaveStyle({ color: '#3F6B3A' });
+    const cards = within(end).getByRole('region', { name: "Ben's Keepers and Creepers" });
     expect(within(cards).getByText('Sword', { selector: '.fl-card__title' })).toBeInTheDocument();
     expect(within(cards).getByText('Dragon', { selector: '.fl-card__title' })).toBeInTheDocument();
     expect(within(cards).queryByText('Taxes', { selector: '.fl-card__title' })).toBeNull();
@@ -287,6 +296,18 @@ describe('Rematch', () => {
     const end = await finishedAs('cara', [playerRow('me', 'Ana', 0), playerRow('ben', 'Ben', 1, 5 * 60_000), playerRow('cara', 'Cara', 2, 60_000)]);
     // After Cara (seat 2) comes seat 0, me, the next connected seat.
     expect(within(end).getByRole('button', { name: 'Rematch' })).toBeInTheDocument();
+  });
+
+  it('keeps Rematch but disables it when fewer than 2 players are still in the room', async () => {
+    world.room = roomRow({ status: 'finished', host_id: 'me' });
+    world.players = [playerRow('me', 'Ana', 0), playerRow('ben', 'Ben', 1, 0, true), playerRow('cara', 'Cara', 2, 0, true)];
+    world.views[GAME_ID] = midView({ ended: 'not-enough-players', winner: null, version: 41 });
+    member('finished');
+    renderRoom();
+    const end = await endScreen();
+    expect(within(end).getByRole('button', { name: 'Rematch' })).toBeDisabled();
+    expect(end).toHaveTextContent('A rematch needs at least 2 players. Start a new room from Home.');
+    expect(end).not.toHaveTextContent('Waiting for the host');
   });
 
   it('shows a refused rematch as a short sentence, never the raw code', async () => {
@@ -374,6 +395,55 @@ describe('Leave during a game', () => {
     expect(sessionStore.getState().view).toBeNull();
   });
 
+  it('a prompt offers Leave game too, and the dialog opens above it and gives the focus back', async () => {
+    const prompt = { id: 7, kind: 'choose-player', options: ['ben', 'cara'], min: 1, max: 1, targets: null, deadline: null };
+    world.views[GAME_ID] = midView({ myPrompts: [prompt] as PlayerView['myPrompts'], hints: { playable: [], canEndTurn: false, mustPlayRandom: false, usable: [] } });
+    member('playing');
+    renderRoom();
+    const promptBox = await screen.findByRole('dialog');
+    const user = userEvent.setup();
+    const inPrompt = within(promptBox).getByRole('button', { name: 'Leave game' });
+    await user.click(inPrompt);
+    const confirm = screen.getByRole('dialog', { name: 'Leave the game?' });
+    expect(confirm).toContainElement(document.activeElement as HTMLElement);
+    for (let i = 0; i < 3; i++) {
+      await user.tab();
+      expect(confirm).toContainElement(document.activeElement as HTMLElement);
+    }
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Leave the game?' })).toBeNull();
+    expect(inPrompt).toHaveFocus();
+    await user.click(inPrompt);
+    await user.click(within(screen.getByRole('dialog', { name: 'Leave the game?' })).getByRole('button', { name: 'Leave' }));
+    expect(mocks.callFunction).toHaveBeenCalledWith('leave-room', { roomId: ROOM_ID });
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/));
+  });
+
+  it('the leaver never sees the End screen when the game ends from their own leave', async () => {
+    world.players = [playerRow('me', 'Ana', 0), playerRow('ben', 'Ben', 1)];
+    const two = midView().players.slice(0, 2);
+    world.views[GAME_ID] = midView({ players: two });
+    member('playing');
+    let answer: (v: unknown) => void = () => {};
+    mocks.callFunction.mockImplementation((name: string) =>
+      name === 'leave-room' ? new Promise((r) => (answer = r)) : Promise.resolve({ ok: true, data: {} }),
+    );
+    renderRoom();
+    await screen.findByTestId('table');
+    await waitFor(() => expect(sessionStore.getState().view).not.toBeNull());
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Leave game' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Leave' }));
+    // My own view ends before leave-room answers.
+    pushView(midView({ players: two, ended: 'not-enough-players', winner: null, version: 41 }));
+    expect(screen.queryByTestId('end')).toBeNull();
+    expect(screen.getByTestId('table')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Leave the game?' })).toBeInTheDocument();
+    await act(async () => answer({ ok: true, data: { left: true } }));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/));
+    expect(screen.queryByRole('button', { name: 'Rematch' })).toBeNull();
+  });
+
   it('a failed leave keeps the dialog open with the reason', async () => {
     await playing();
     mocks.callFunction.mockResolvedValue({ ok: false, error: 'offline', status: 0 });
@@ -415,7 +485,7 @@ describe('Connection banner', () => {
     expect(healthStore.getState().status).toBe('ok');
   });
 
-  it('shows the asleep sentence after more than 15 s of unreachable calls', async () => {
+  it('shows the asleep sentence when calls still fail more than 15 s after the first failure', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     try {
       render(
@@ -426,9 +496,14 @@ describe('Connection banner', () => {
       act(() => noteUnreachable());
       expect(screen.getByRole('alert')).toHaveTextContent('Cannot reach the server.');
       act(() => {
-        vi.advanceTimersByTime(15_001);
+        vi.advanceTimersByTime(20_000);
       });
+      // No new failure: still only offline.
+      expect(screen.getByRole('alert')).toHaveTextContent('Cannot reach the server.');
+      act(() => noteUnreachable());
       expect(screen.getByRole('alert')).toHaveTextContent('The server is asleep. Try again in a minute.');
+      act(() => noteReachable());
+      expect(screen.queryByRole('alert')).toBeNull();
     } finally {
       vi.useRealTimers();
     }

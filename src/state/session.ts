@@ -75,6 +75,8 @@ export interface SessionState {
   room: RoomInfo | null;
   /** True once the room row went away (deleted, or no longer readable to me); a new row clears it. */
   roomClosed: boolean;
+  /** True while my leave-room call for a game is in flight: the Table stays until it settles. */
+  leavingGame: boolean;
   players: PlayerInfo[];
   online: Set<string>;
   /** The game the view and log belong to. */
@@ -98,6 +100,7 @@ export interface SessionState {
   /** Merges log rows: one line per seq, my private text replaces the public one, last LOG_CAP lines kept. */
   applyLog(rows: LogDbRow[]): void;
   setNotice(text: string | null): void;
+  setLeavingGame(on: boolean): void;
   reset(): void;
 }
 
@@ -105,6 +108,7 @@ const empty = {
   user: null,
   room: null,
   roomClosed: false,
+  leavingGame: false,
   players: [] as PlayerInfo[],
   online: new Set<string>(),
   gameId: null,
@@ -197,6 +201,8 @@ export const sessionStore = createStore<SessionState>()((set, get) => ({
   },
 
   setNotice: (notice) => set({ notice }),
+
+  setLeavingGame: (leavingGame) => set({ leavingGame }),
 
   reset: () => set({ ...empty, online: new Set<string>(), players: [], log: [] }),
 }));

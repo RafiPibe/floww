@@ -1272,3 +1272,21 @@
 .fl-leave:hover {
   border-color: #c9a227;
 }
+
+/* Leave, inside a prompt: the prompt covers the header, and a turn player's own prompt may have no deadline. */
+.fl-prompt__leave {
+  margin-right: auto;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid #5a3a22;
+  background: transparent;
+  color: #2b1d14;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.fl-prompt__leave:hover {
+  background: rgba(90, 58, 34, 0.12);
+}

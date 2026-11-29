@@ -1,12 +1,13 @@
-// The connection health tracker: offline at the first unreachable call, asleep after more than 15 s of
-// unreachable calls with no success between, back to ok on any answer from the server.
+// The connection health tracker: offline at the first unreachable result, asleep when another one comes
+// more than 15 s later with no answer between, back to ok on any answer from the server or a heartbeat.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { FunctionsFetchError } from '@supabase/supabase-js';
+import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
 import { fake } from './fakeSupabase.ts';
 
 vi.mock('../../src/lib/supabase.ts', async () => (await import('./fakeSupabase.ts')).fakeModule);
 
 import { callFunction } from '../../src/lib/api.ts';
+import { noteBeat, startHeartbeat } from '../../src/lib/heartbeat.ts';
 import {
   ASLEEP_MS,
   ASLEEP_TEXT,
@@ -19,6 +20,7 @@ import {
   resetHealth,
   retry,
   setRetry,
+  watchBrowserConnection,
 } from '../../src/lib/health.ts';
 
 const OFFLINE = { ok: false, error: 'offline', status: 0 } as const;
@@ -47,6 +49,8 @@ describe('isUnreachable', () => {
     expect(isUnreachable(OFFLINE)).toBe(true);
     expect(isUnreachable({ ok: false, error: 'server-error', status: 503 })).toBe(true);
     expect(isUnreachable({ ok: false, error: 'server-error', status: 500 })).toBe(true);
+    // Our own function answered with its server-error envelope: the server is awake.
+    expect(isUnreachable({ ok: false, error: 'server-error', status: 500, answered: true })).toBe(false);
     expect(isUnreachable({ ok: false, error: 'not-host', status: 403 })).toBe(false);
     expect(isUnreachable({ ok: false, error: 'stale-version', status: 409 })).toBe(false);
     expect(isUnreachable({ ok: true, data: null })).toBe(false);
@@ -61,17 +65,22 @@ describe('health', () => {
     expect(healthText('offline')).toBe('Cannot reach the server. Check your connection.');
   });
 
-  test('turns asleep only after more than 15 s of unreachable calls', () => {
+  test('turns asleep only when another unreachable result comes more than 15 s after the first', () => {
     noteResult(OFFLINE);
-    vi.advanceTimersByTime(ASLEEP_MS - 1);
+    vi.advanceTimersByTime(ASLEEP_MS);
     noteResult({ ok: false, error: 'server-error', status: 503 });
     expect(status()).toBe('offline');
     vi.advanceTimersByTime(1);
-    expect(status()).toBe('offline');
-    vi.advanceTimersByTime(1);
+    noteResult(OFFLINE);
     expect(status()).toBe('asleep');
     expect(healthText('asleep')).toBe(ASLEEP_TEXT);
     expect(ASLEEP_TEXT).toBe('The server is asleep. Try again in a minute.');
+  });
+
+  test('one failure and then 20 s with no calls is not asleep', () => {
+    noteResult({ ok: false, error: 'server-error', status: 503 });
+    vi.advanceTimersByTime(20_000);
+    expect(status()).toBe('offline');
   });
 
   test('a success in between starts the 15 s again', () => {
@@ -81,8 +90,10 @@ describe('health', () => {
     expect(status()).toBe('ok');
     noteResult(OFFLINE);
     vi.advanceTimersByTime(10_000);
+    noteResult(OFFLINE);
     expect(status()).toBe('offline');
     vi.advanceTimersByTime(6_000);
+    noteResult(OFFLINE);
     expect(status()).toBe('asleep');
   });
 
@@ -98,6 +109,7 @@ describe('health', () => {
     setOnline(false);
     noteUnreachable();
     vi.advanceTimersByTime(20_000);
+    noteUnreachable();
     expect(status()).toBe('offline');
   });
 
@@ -124,7 +136,60 @@ describe('health', () => {
   });
 });
 
+describe('browser events', () => {
+  test('offline shows the banner and online clears it', () => {
+    vi.stubGlobal('window', new EventTarget());
+    const stop = watchBrowserConnection();
+    window.dispatchEvent(new Event('offline'));
+    expect(status()).toBe('offline');
+    window.dispatchEvent(new Event('online'));
+    expect(status()).toBe('ok');
+    stop();
+    window.dispatchEvent(new Event('offline'));
+    expect(status()).toBe('ok');
+  });
+});
+
+describe('heartbeat feeds health', () => {
+  test('a heartbeat that gets through clears the banner on its own', async () => {
+    noteResult(OFFLINE);
+    const stop = startHeartbeat('room-1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.rpcCalls).toHaveLength(1);
+    expect(status()).toBe('ok');
+    stop();
+  });
+
+  test('a failed fetch or a bare 5xx is unreachable; a database error with a code is an answer', () => {
+    noteBeat({ error: { message: 'Failed to fetch' } as never, status: 0 });
+    expect(status()).toBe('offline');
+    noteBeat({ error: { code: 'P0001' }, status: 500 });
+    expect(status()).toBe('ok');
+    noteBeat({ error: { code: null }, status: 503 });
+    expect(status()).toBe('offline');
+    noteBeat({ error: null, status: 204 });
+    expect(status()).toBe('ok');
+  });
+});
+
 describe('callFunction feeds health', () => {
+  test('our own server-error envelope on a 500 counts as an answer', async () => {
+    fake.invoke = async () => ({ data: null, error: new FunctionsFetchError(new TypeError('Failed to fetch')) });
+    await callFunction('leave-room', { roomId: 'r' });
+    expect(status()).toBe('offline');
+    const response = new Response(JSON.stringify({ ok: false, error: 'server-error' }), { status: 500 });
+    fake.invoke = async () => ({ data: null, error: new FunctionsHttpError(response), response });
+    expect(await callFunction('leave-room', { roomId: 'r' })).toEqual({ ok: false, error: 'server-error', status: 500 });
+    expect(status()).toBe('ok');
+  });
+
+  test('a bare platform 503 counts as unreachable', async () => {
+    const response = new Response('upstream down', { status: 503 });
+    fake.invoke = async () => ({ data: null, error: new FunctionsHttpError(response), response });
+    await callFunction('leave-room', { roomId: 'r' });
+    expect(status()).toBe('offline');
+  });
+
   test('a network failure turns it offline and a later success clears it', async () => {
     fake.invoke = async () => ({ data: null, error: new FunctionsFetchError(new TypeError('Failed to fetch')) });
     await callFunction('leave-room', { roomId: 'r' });
