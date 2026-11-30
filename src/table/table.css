@@ -2177,3 +2177,52 @@
 .fl-seat--right .fl-backs__card:first-child {
   margin-left: 0;
 }
+
+/* A seated player's hand, held at the table (Opponents.tsx HeldHand): card backs fanned out from behind their
+   banner onto the felt, pointing at the middle of the table. The fan is drawn for a player along the top
+   (cards hanging down from a point above them) and turned for the side seats. */
+.fl-opponents--seated .fl-opponent {
+  position: relative;
+}
+
+.fl-held {
+  position: absolute;
+  z-index: -1;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.fl-held--top {
+  left: 50%;
+  top: calc(100% - 8px);
+}
+
+.fl-held--left {
+  left: calc(100% - 8px);
+  top: 50%;
+  rotate: -90deg;
+}
+
+.fl-held--right {
+  right: calc(100% - 8px);
+  top: 50%;
+  rotate: 90deg;
+}
+
+.fl-held__card {
+  position: absolute;
+  left: -17px;
+  top: 0;
+  width: 34px;
+  height: 48px;
+  border-radius: 4px;
+  border: 1.5px solid var(--fl-gold, #c9a227);
+  background-color: #3b2347;
+  background-image:
+    radial-gradient(circle at 50% 50%, #c9a227 0 3px, transparent 3.5px),
+    repeating-radial-gradient(circle at 50% 50%, transparent 0 7px, rgba(201, 162, 39, 0.35) 7px 8px);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.55);
+  transform: rotate(var(--tilt));
+  transform-origin: 50% -70%;
+}

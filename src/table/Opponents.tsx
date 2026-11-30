@@ -55,6 +55,25 @@ export type Side = 'left' | 'top' | 'right';
 /** At most this many backs are drawn in a hand fan; the count beside it says the rest. */
 export const MAX_BACKS = 12;
 
+/** Cards held at the table are drawn up to this many; the count in the banner says the rest. */
+export const MAX_HELD = 10;
+
+/**
+ * A seated player's hidden hand, fanned out from behind their banner onto the felt, toward the middle of the
+ * table, as if they held it. Decoration only, like HandBacks.
+ */
+function HeldHand({ count, side }: { count: number; side: Side }) {
+  const n = Math.min(count, MAX_HELD);
+  if (n === 0) return null;
+  return (
+    <span className={`fl-held fl-held--${side}`} aria-hidden="true" data-testid="held-hand">
+      {Array.from({ length: n }, (_, i) => (
+        <span key={i} className="fl-held__card" style={{ '--tilt': `${(i - (n - 1) / 2) * 8}deg` } as CSSProperties} />
+      ))}
+    </span>
+  );
+}
+
 /** A player's hidden hand as a small fan of card backs. Decoration only: the count is read out instead. */
 function HandBacks({ count }: { count: number }) {
   const n = Math.min(count, MAX_BACKS);
@@ -81,7 +100,7 @@ export function seatPlayers<T extends { id: string }>(players: T[], me: string):
 
 export function Opponents({ view, online, wheel, onZoom, removable, removing, onRemove, compact = false, seated = false, id }: OpponentsProps) {
   const others = view.players.filter((p) => p.id !== view.me);
-  const renderPlayer = (p: PlayerView['players'][number]) => {
+  const renderPlayer = (p: PlayerView['players'][number], side?: Side) => {
         const theirTurn = view.turn.player === p.id && !view.ended;
         const count = `${p.handCount} ${p.handCount === 1 ? 'card' : 'cards'}`;
         const state = p.removed ? 'left the game' : theirTurn ? 'their turn' : online.has(p.id) ? null : 'away';
@@ -93,6 +112,7 @@ export function Opponents({ view, online, wheel, onZoom, removable, removing, on
             aria-label={label}
             className={['fl-opponent', theirTurn && 'fl-opponent--turn', p.removed && 'fl-opponent--removed'].filter(Boolean).join(' ')}
           >
+            {side && <HeldHand count={p.handCount} side={side} />}
             {/* The badge is where cards from this player's hidden hand fly in from. */}
             <span className="fl-opponent__badge" aria-hidden="true" data-anchor={`player:${p.id}`}>
               {p.name.trim().charAt(0).toUpperCase() || '?'}
@@ -101,7 +121,7 @@ export function Opponents({ view, online, wheel, onZoom, removable, removing, on
               <div className="fl-opponent__line">
                 <span className="fl-opponent__name">{p.name}</span>
                 <span className="fl-opponent__hand">
-                  <HandBacks count={p.handCount} />
+                  {!side && <HandBacks count={p.handCount} />}
                   <span className="fl-opponent__count">{count}</span>
                 </span>
                 {compact && p.inPlay.length > 0 && <span className="fl-opponent__count">{p.inPlay.length} in play</span>}
@@ -138,14 +158,14 @@ export function Opponents({ view, online, wheel, onZoom, removable, removing, on
     return (
       <section id={id} className={cls} aria-label="Other players" data-count={others.length}>
         {(['left', 'top', 'right'] as const).map((side) => seats[side].length > 0 && (
-          <div key={side} className={`fl-seat fl-seat--${side}`}>{seats[side].map(renderPlayer)}</div>
+          <div key={side} className={`fl-seat fl-seat--${side}`}>{seats[side].map((p) => renderPlayer(p, side))}</div>
         ))}
       </section>
     );
   }
   return (
     <section id={id} className={cls} aria-label="Other players" data-count={others.length}>
-      {others.map(renderPlayer)}
+      {others.map((p) => renderPlayer(p))}
     </section>
   );
 }

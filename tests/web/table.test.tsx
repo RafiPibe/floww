@@ -25,7 +25,7 @@ vi.mock('../../src/lib/realtime.ts', () => ({
 
 import { readFileSync } from 'node:fs';
 import { BUSY_TIMEOUT_MS, Table } from '../../src/screens/Table.tsx';
-import { MAX_BACKS, seatPlayers } from '../../src/table/Opponents.tsx';
+import { MAX_HELD, seatPlayers } from '../../src/table/Opponents.tsx';
 import { scatter } from '../../src/table/Felt.tsx';
 import { sessionStore } from '../../src/state/session.ts';
 import type { PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
@@ -92,17 +92,19 @@ describe('Arena seats and the discard pile', () => {
 });
 
 describe('Opponents', () => {
-  it('show their hidden hand as card backs, one per card up to the cap, hidden from screen readers', () => {
+  it('hold their hidden hand as card backs fanned onto the table, one per card up to the cap, hidden from screen readers', () => {
     const view = midView();
     seed(view);
     render(<Table />);
     for (const p of view.players.filter((x) => x.id !== view.me)) {
       const group = screen.getByRole('group', { name: new RegExp(`^${p.name}, ${p.handCount} card`) });
-      const backs = within(group).queryByTestId('hand-backs');
-      if (p.handCount === 0) expect(backs).toBeNull();
+      // Seated at the arena table: the fan on the felt, not the small one in the banner.
+      expect(within(group).queryByTestId('hand-backs')).toBeNull();
+      const held = within(group).queryByTestId('held-hand');
+      if (p.handCount === 0) expect(held).toBeNull();
       else {
-        expect(backs!.children).toHaveLength(Math.min(p.handCount, MAX_BACKS));
-        expect(backs).toHaveAttribute('aria-hidden', 'true');
+        expect(held!.children).toHaveLength(Math.min(p.handCount, MAX_HELD));
+        expect(held).toHaveAttribute('aria-hidden', 'true');
       }
     }
   });
