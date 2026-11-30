@@ -35,7 +35,7 @@ The site is hosted on Vercel, on the free plan.
   exist in `dist` are served as they are before the rewrite applies. Paths under `/assets/` are left out
   of the rewrite, so a stale hashed file there (from an older build) returns 404 and not the app page.
 
-Site: (added after the first deploy)
+Site: https://floww-taupe.vercel.app
 
 Vercel project: `floww` (id `prj_tUCzz3WNBrD0kO7m00eUw5ikPs7X`) in the `rafipibes-projects` scope. Both VITE_ variables are set for Production, Preview and Development.
 
