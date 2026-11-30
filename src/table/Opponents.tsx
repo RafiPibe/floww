@@ -45,14 +45,27 @@ export interface OpponentsProps {
   onRemove?: (id: string) => void;
   /** Names and counts only, without the chips: the collapsed strip on tablets and phones. */
   compact?: boolean;
+  /** Seat the players around the arena table: left side, along the top, right side (desktop). */
+  seated?: boolean;
   id?: string;
 }
 
-export function Opponents({ view, online, wheel, onZoom, removable, removing, onRemove, compact = false, id }: OpponentsProps) {
+export type Side = 'left' | 'top' | 'right';
+
+/**
+ * Seats for the other players, in turn order from the player after me: one on my left, the rest along the
+ * top, one on my right. A single opponent sits across the table; two face each other on the sides.
+ */
+export function seatPlayers<T extends { id: string }>(players: T[], me: string): Record<Side, T[]> {
+  const at = players.findIndex((p) => p.id === me);
+  const others = at < 0 ? players : [...players.slice(at + 1), ...players.slice(0, at)];
+  if (others.length === 1) return { left: [], top: others, right: [] };
+  return { left: others.slice(0, 1), top: others.slice(1, -1), right: others.slice(-1) };
+}
+
+export function Opponents({ view, online, wheel, onZoom, removable, removing, onRemove, compact = false, seated = false, id }: OpponentsProps) {
   const others = view.players.filter((p) => p.id !== view.me);
-  return (
-    <section id={id} className={['fl-opponents', compact && 'fl-opponents--compact'].filter(Boolean).join(' ')} aria-label="Other players" data-count={others.length}>
-      {others.map((p) => {
+  const renderPlayer = (p: PlayerView['players'][number]) => {
         const theirTurn = view.turn.player === p.id && !view.ended;
         const count = `${p.handCount} ${p.handCount === 1 ? 'card' : 'cards'}`;
         const state = p.removed ? 'left the game' : theirTurn ? 'their turn' : online.has(p.id) ? null : 'away';
@@ -99,7 +112,21 @@ export function Opponents({ view, online, wheel, onZoom, removable, removing, on
             </div>
           </div>
         );
-      })}
+  };
+  const cls = ['fl-opponents', compact && 'fl-opponents--compact', seated && 'fl-opponents--seated'].filter(Boolean).join(' ');
+  if (seated) {
+    const seats = seatPlayers(view.players, view.me);
+    return (
+      <section id={id} className={cls} aria-label="Other players" data-count={others.length}>
+        {(['left', 'top', 'right'] as const).map((side) => seats[side].length > 0 && (
+          <div key={side} className={`fl-seat fl-seat--${side}`}>{seats[side].map(renderPlayer)}</div>
+        ))}
+      </section>
+    );
+  }
+  return (
+    <section id={id} className={cls} aria-label="Other players" data-count={others.length}>
+      {others.map(renderPlayer)}
     </section>
   );
 }

@@ -1794,3 +1794,221 @@
 .fl-prompt__leave:hover {
   background: rgba(90, 58, 34, 0.12);
 }
+
+/* The discard pile: the top card and the two below it, each lying at its own angle (Felt.tsx scatter). */
+.fl-pile__scatter {
+  position: relative;
+  display: grid;
+  /* Room for the tilted corners, so they never cover the label below. */
+  margin: 6px 8px 8px;
+}
+
+.fl-pile__scatter > * {
+  grid-area: 1 / 1;
+}
+
+.fl-pile__under {
+  pointer-events: none;
+  filter: brightness(0.82);
+}
+
+.fl-pile__top {
+  position: relative;
+}
+
+/* Arena (desktop): the other players sit around a wooden table, one on each side and the rest along the top
+   edge; I sit at the bottom with my hand. The section of players spans the whole grid as a subgrid, so each
+   seat takes its own cell while the players stay one labelled group. */
+.fl-arena {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: 0;
+}
+
+.fl-opponents--seated {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+  gap: 0;
+}
+
+.fl-arena > .fl-felt-wrap {
+  grid-column: 2;
+  grid-row: 2;
+  min-width: 0;
+}
+
+.fl-seat {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  gap: 14px;
+}
+
+.fl-seat--top {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  justify-content: center;
+  align-items: flex-end;
+  /* The banners hang over the table's top rim. */
+  margin-bottom: -22px;
+}
+
+.fl-seat--left,
+.fl-seat--right {
+  grid-row: 2;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 140px;
+  max-width: 200px;
+}
+
+.fl-seat--left {
+  grid-column: 1;
+  margin-right: -26px;
+}
+
+.fl-seat--right {
+  grid-column: 3;
+  margin-left: -26px;
+}
+
+/* A seat is a heraldic banner: dark wood with a gold edge and the player's shield. */
+.fl-opponents--seated .fl-opponent {
+  border-radius: 6px;
+  background: linear-gradient(180deg, #3a2414 0%, #2a1a10 100%);
+  border: 2px solid var(--fl-gold, #c9a227);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.5);
+}
+
+.fl-opponents--seated .fl-opponent--turn {
+  border-color: var(--fl-gold-focus, #ffe08a);
+  box-shadow: 0 0 0 2px rgba(255, 224, 138, 0.35), 0 0 18px rgba(230, 196, 90, 0.3), 0 6px 14px rgba(0, 0, 0, 0.5);
+}
+
+.fl-opponents--seated .fl-opponent__badge {
+  width: 40px;
+  height: 44px;
+  border-radius: 4px 4px 20px 20px;
+  font-size: 21px;
+}
+
+.fl-opponents--seated .fl-opponent__name {
+  font-size: 18px;
+}
+
+.fl-seat--left .fl-opponent,
+.fl-seat--right .fl-opponent {
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 8px;
+  text-align: center;
+}
+
+.fl-seat--left .fl-opponent__line,
+.fl-seat--right .fl-opponent__line {
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.fl-seat--left .fl-chips,
+.fl-seat--right .fl-chips {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.fl-seat--left .fl-opponent__info,
+.fl-seat--right .fl-opponent__info {
+  align-self: stretch;
+}
+
+/* The felt as a square-cornered tavern table: a thick oak rim with a gold inlay. */
+.fl-arena .fl-felt {
+  margin: 0;
+  border-radius: 22px;
+  box-shadow:
+    inset 0 0 0 16px #5a3a22,
+    inset 0 0 0 18px #3b2313,
+    inset 0 0 0 20px var(--fl-gold, #c9a227),
+    inset 0 0 0 21px rgba(255, 240, 190, 0.22),
+    inset 0 0 68px rgba(0, 0, 0, 0.58),
+    0 20px 44px rgba(0, 0, 0, 0.55);
+  padding: 40px 48px 30px;
+}
+
+.fl-arena .fl-felt--crowded {
+  padding: 36px 32px 26px;
+}
+
+/* Side banners are narrow: their chips are a little smaller so long names fit. */
+.fl-seat--left .fl-chip,
+.fl-seat--right .fl-chip {
+  font-size: 14px;
+  padding: 0 8px 0 6px;
+}
+
+/* The side seats narrow the felt, so the deck and discard stack in one column and the felt keeps one row. */
+.fl-arena .fl-felt {
+  flex-wrap: nowrap;
+}
+
+.fl-arena .fl-piles {
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  --fl-pile-w: 72px;
+}
+
+.fl-arena .fl-felt--crowded .fl-piles {
+  --fl-pile-w: 64px;
+}
+
+.fl-arena .fl-pile {
+  font-size: 13px;
+  gap: 2px;
+}
+
+.fl-arena .fl-felt--crowded {
+  flex-wrap: nowrap;
+  --fl-charter-w: 96px;
+  --fl-rule-many-w: 80px;
+  --fl-goal2-w: 100px;
+  --fl-goal-w: 120px;
+}
+
+/* Top banners keep their chips on one line; only when the row runs out of room does a banner wrap. */
+.fl-seat--top {
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.fl-opponents--seated .fl-seat--top .fl-opponent {
+  flex: 0 0 auto;
+}
+
+/* Five or six players: three banners share the top edge, so they are tighter. */
+.fl-table[data-crowd] .fl-seat--top .fl-opponent {
+  gap: 8px;
+  padding: 3px 8px 3px 4px;
+}
+
+.fl-table[data-crowd] .fl-seat--top .fl-opponent__badge {
+  width: 34px;
+  height: 38px;
+  font-size: 18px;
+}
+
+.fl-table[data-crowd] .fl-seat--top .fl-chips {
+  gap: 4px;
+}
+
+.fl-table[data-crowd] .fl-seat--top .fl-chip {
+  gap: 3px;
+  padding: 0 6px 0 5px;
+  font-size: 13px;
+}

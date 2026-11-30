@@ -65,11 +65,11 @@ for (const size of SIZES) {
   }
 }
 
-test('a usual 6-player game fits 1280 x 800, with the other players in two rows', async ({ page }) => {
+test('a usual 6-player game fits 1280 x 800, with the other players seated left, top and right', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page, 'view=six');
-  const rows = await page.evaluate(() => new Set([...document.querySelectorAll('.fl-opponent')].map((e) => Math.round(e.getBoundingClientRect().top))).size);
-  expect(rows).toBe(2);
+  const seats = await page.evaluate(() => ['left', 'top', 'right'].map((s) => document.querySelectorAll(`.fl-seat--${s} .fl-opponent`).length));
+  expect(seats).toEqual([1, 3, 1]);
   const size = await page.evaluate(() => ({ h: document.documentElement.scrollHeight, w: document.documentElement.scrollWidth }));
   expect(size).toEqual({ h: 800, w: 1280 });
 });

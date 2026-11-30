@@ -1,4 +1,4 @@
-// The game table: other players on top, the felt in the middle, the turn bar, then my Keepers and Creepers,
+// The game table: other players around the felt (seated on its edge on desktops, in a strip otherwise), the turn bar, then my Keepers and Creepers,
 // my hand and the game log. It joins the game's realtime topic while it is shown and sends moves to
 // play-move with the version of the view it shows. The server decides everything; this screen only shows
 // the view and its hints.
@@ -453,7 +453,14 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
       )}
 
       {layout === 'desktop' ? (
-        <Opponents view={view} online={online} wheel={wheel} onZoom={openZoom} removable={removable} removing={removing} onRemove={setConfirmRemove} />
+        // The arena: the other players seated around the table's edge, the felt in the middle.
+        <div className="fl-arena">
+          <Opponents seated view={view} online={online} wheel={wheel} onZoom={openZoom} removable={removable} removing={removing} onRemove={setConfirmRemove} />
+          <div className="fl-felt-wrap">
+            <Felt view={view} wheel={wheel} onZoom={openZoom} />
+            <WaitingBanner view={view} />
+          </div>
+        </div>
       ) : (
         <div className={['fl-strip', 'fl-strip--others', othersOpen && 'fl-strip--open'].filter(Boolean).join(' ')}>
           <h2 className="fl-strip__head">
@@ -475,10 +482,12 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
           />
         </div>
       )}
-      <div className="fl-felt-wrap">
-        <Felt view={view} wheel={wheel} onZoom={openZoom} />
-        <WaitingBanner view={view} />
-      </div>
+      {layout !== 'desktop' && (
+        <div className="fl-felt-wrap">
+          <Felt view={view} wheel={wheel} onZoom={openZoom} />
+          <WaitingBanner view={view} />
+        </div>
+      )}
       <StatusBar
         view={view}
         busy={busy}

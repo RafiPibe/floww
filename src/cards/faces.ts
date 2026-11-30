@@ -14,6 +14,8 @@ export interface Face {
   iconColors?: CardType[];
   badge?: string;
   text: FacePart[];
+  /** Icon-and-label effects shown under the art instead of the text (Basic Rules, two-card Goals). */
+  items?: FaceItem[];
 }
 
 const K = (t: string): FacePart => ({ t, type: 'keeper' });
@@ -40,14 +42,18 @@ function goalFace(id: CardId): Face {
   }
   const [a, b] = goal.cards.map(c => CARDS[c]!);
   return {
-    icons: [iconOf(a!.id), iconOf(b!.id)],
-    iconColors: [a!.type, b!.type],
+    icons: ['quest'],
     text: [{ t: a!.name, type: a!.type }, P(' + '), { t: b!.name, type: b!.type }],
+    items: [a!, b!].map(c => ({ icon: iconOf(c.id), label: { t: c.name, type: c.type } })),
   };
 }
 
 const HANDWRITTEN: Record<CardId, Face> = {
-  'basic-rules': { icons: ['charter'], text: [P('Draw 1, Play 1')] },
+  'basic-rules': {
+    icons: ['charter'],
+    text: [P('Draw 1, Play 1')],
+    items: [{ icon: 'draw', label: P('Draw 1') }, { icon: 'play', label: P('Play 1') }],
+  },
 
   // Creepers: a short effect, so small cards never cut the rule off.
   'c-plague': { icons: ['plague'], text: [P('Turn start: discard another '), K('Keeper'), P(' or '), C('Creeper'), P(', else the Plague')] },
@@ -122,6 +128,49 @@ function buildFaces(): Record<CardId, Face> {
 }
 
 export const FACES: Record<CardId, Face> = buildFaces();
+
+export type FaceItem = { icon: IconKey; label: FacePart };
+
+const KEEPER_BY_NAME: Record<string, CardId> = Object.fromEntries(
+  ALL_CARD_IDS.filter(id => CARDS[id]!.type === 'keeper').map(id => [CARDS[id]!.name, id]),
+);
+
+/** Short faces that say all they mean in one icon ("Draw 2", "Keeper limit 2") show only the icon and label. */
+const SHORT_FACE = 16;
+
+/**
+ * Icons for the effect area under the art: the face's own items, or else one for each draw, play or Keeper the
+ * text mentions, in reading order. `only` is true when the icons say everything and the text is left out.
+ */
+export function effectItems(face: Face, type: CardType): { items: FaceItem[]; only: boolean } {
+  if (face.items) return { items: face.items, only: true };
+  if (type === 'keeper') return { items: [], only: false };
+  const found: { at: number; item: FaceItem }[] = [];
+  let at = 0;
+  for (const p of face.text) {
+    if (p.type === 'keeper') {
+      const id = KEEPER_BY_NAME[p.t];
+      found.push({ at, item: id ? { icon: iconOf(id), label: p } : { icon: 'keep', label: { t: 'Keeper', type: 'keeper' } } });
+    } else if (!p.type) {
+      for (const m of p.t.matchAll(/(?<!\bin )\b(draw|play)\b(?:\s+(\d+|\+1|all)\b)?/gi)) {
+        const verb = m[1]!.toLowerCase() as 'draw' | 'play';
+        const label = verb[0]!.toUpperCase() + verb.slice(1) + (m[2] ? ` ${m[2]}` : '');
+        found.push({ at: at + m.index!, item: { icon: verb, label: { t: label } } });
+      }
+    }
+    at += p.t.length;
+  }
+  // Keep the first of each icon, at most three so the row fits a hand card; Keepers go first when trimming.
+  const seen = new Set<string>();
+  let items = found.sort((a, b) => a.at - b.at).map(f => f.item).filter(it => !seen.has(it.icon) && seen.add(it.icon));
+  while (items.length > 3) {
+    const k = items.map(it => it.label.type).lastIndexOf('keeper');
+    items = items.filter((_, i) => i !== (k < 0 ? items.length - 1 : k));
+  }
+  const text = face.text.map(p => p.t).join('');
+  if (items.length === 1 && text.length <= SHORT_FACE) return { items: [{ ...items[0]!, label: { t: text } }], only: true };
+  return { items, only: false };
+}
 
 export function faceOf(id: CardId): Face {
   const f = Object.hasOwn(FACES, id) ? FACES[id] : undefined;

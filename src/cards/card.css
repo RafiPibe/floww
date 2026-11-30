@@ -17,14 +17,15 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: calc(var(--w) * 0.064);
-  background: linear-gradient(168deg, var(--fl-parchment-light, #fbf3de) 0%, var(--fl-parchment, #f3e6c8) 58%, #e8d6b0 100%);
+  /* Gold rim, dark band, then the parchment face: the band is an inset shadow over the padding. */
+  --band: calc(var(--w) * 0.035);
+  padding: calc(var(--band) + var(--w) * 0.03);
+  background: var(--fl-parchment, #f3e6c8);
   color: var(--fl-ink, #2b1d14);
-  border: 2px solid var(--fl-gold, #c9a227);
-  border-radius: 9px;
+  border: 1.5px solid var(--fl-gold, #c9a227);
+  border-radius: calc(var(--w) * 0.07);
   box-shadow:
-    inset 0 0 0 1px rgba(255, 252, 240, 0.72),
-    inset 0 0 18px rgba(138, 100, 42, 0.14),
+    inset 0 0 0 var(--band) var(--fl-ink, #2b1d14),
     0 10px 18px rgba(0, 0, 0, 0.45);
   font-family: var(--fl-font-body, 'EB Garamond', Georgia, 'Times New Roman', serif);
   text-align: center;
@@ -46,7 +47,7 @@ button.fl-card:hover:not([aria-disabled='true']),
 button.fl-card:focus-visible:not([aria-disabled='true']) {
   transform: translateY(-6px);
   border-color: var(--fl-gold-bright, #e6c45a);
-  box-shadow: 0 16px 26px rgba(0, 0, 0, 0.52), 0 0 12px rgba(230, 196, 90, 0.2);
+  box-shadow: inset 0 0 0 var(--band) var(--fl-ink, #2b1d14), 0 16px 26px rgba(0, 0, 0, 0.52), 0 0 12px rgba(230, 196, 90, 0.2);
 }
 
 button.fl-card:focus-visible,
@@ -61,20 +62,30 @@ button.fl-chip[aria-disabled='true'] {
   filter: saturate(0.55) brightness(0.92);
 }
 
-.fl-card__banner {
-  display: block;
+/* Type label, art and title share one panel in the type color. */
+.fl-card__panel {
+  position: relative;
   flex: none;
-  padding: 3px 0;
-  border-radius: 5px;
-  background-color: var(--tt);
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(0, 0, 0, 0.1) 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 248, 232, 0.2);
-  color: #fff8e8;
-  font-size: clamp(10px, calc(var(--w) / 12.7), 16px);
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  line-height: 1.2;
+  display: flex;
+  flex-direction: column;
+  --r: calc(var(--w) * 0.035);
+}
+
+/* The type label sits flush in the panel's top-left corner, edged in parchment on its open sides. */
+.fl-card__banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  padding: 2px calc(var(--w) * 0.045) 3px;
+  border-radius: var(--r) 0 var(--r) 0;
+  background: var(--tc);
+  border: solid var(--fl-parchment, #f3e6c8);
+  border-width: 0 1.5px 1.5px 0;
+  color: var(--fl-parchment, #f3e6c8);
+  font-family: var(--fl-font-display, 'Germania One', 'IM Fell English', Georgia, serif);
+  font-size: clamp(10px, calc(var(--w) / 11), 18px);
+  line-height: 1.15;
   white-space: nowrap;
 }
 
@@ -85,14 +96,15 @@ button.fl-chip[aria-disabled='true'] {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  height: calc(var(--w) * 0.46);
-  border-radius: 6px;
-  background: radial-gradient(ellipse at 50% 42%, #fffdf6 0%, #f8eed8 100%);
-  border: 1.5px solid var(--tc);
-  box-shadow: inset 0 1px 4px rgba(43, 29, 20, 0.09);
+  height: calc(var(--w) * 0.5);
+  padding-top: calc(var(--w) * 0.1);
+  box-sizing: border-box;
+  border-radius: var(--r) var(--r) 0 0;
+  background: var(--tc);
+  color: var(--fl-parchment, #f3e6c8);
   overflow: hidden;
   /* Icon size from the drawn width; the svg's own width and height are only a fallback. */
-  --icon: calc(var(--w) * 0.36);
+  --icon: calc(var(--w) * 0.34);
 }
 
 .fl-card--large {
@@ -100,7 +112,7 @@ button.fl-chip[aria-disabled='true'] {
 }
 
 .fl-card--large .fl-card__art {
-  height: calc(var(--w) * 0.56);
+  height: calc(var(--w) * 0.58);
 }
 
 .fl-card__art[data-icons='many'] {
@@ -124,7 +136,7 @@ button.fl-chip[aria-disabled='true'] {
   font-weight: 700;
   font-size: calc(var(--w) * 0.15);
   line-height: 1;
-  color: #2b1d14;
+  color: var(--fl-parchment, #f3e6c8);
 }
 
 .fl-card__badge {
@@ -139,23 +151,30 @@ button.fl-chip[aria-disabled='true'] {
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  border: 2px solid var(--fl-parchment, #f3e6c8);
-  background-color: var(--tt);
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.15) 0%, rgba(0, 0, 0, 0.12) 100%);
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.28);
-  color: #fff8e8;
+  border: 2px solid var(--tc);
+  background: var(--fl-parchment, #f3e6c8);
+  color: var(--tt);
   font-weight: 700;
   font-size: clamp(12px, calc(var(--w) * 0.115), 24px);
   line-height: 1;
 }
 
+/* The title ribbon: it flares out past the panel's sides to two angled tails. */
 .fl-card__title {
   display: block;
   flex: none;
-  font-family: var(--fl-font-title, 'IM Fell English', Georgia, 'Times New Roman', serif);
+  margin: calc(var(--r) * -1) calc(var(--w) * -0.035) 0;
+  padding: calc(var(--w) * 0.03) calc(var(--w) * 0.1) calc(var(--w) * 0.035);
+  background: var(--tc);
+  clip-path: polygon(calc(var(--w) * 0.075) 0, calc(100% - var(--w) * 0.075) 0, 100% 100%, 0 100%);
+  border-radius: 0 0 calc(var(--r) * 0.6) calc(var(--r) * 0.6);
+  font-family: var(--fl-font-display, 'Germania One', 'IM Fell English', Georgia, serif);
   font-size: calc(var(--w) / 8.5);
-  line-height: 1.24;
-  color: var(--fl-ink, #2b1d14);
+  line-height: 1.15;
+  color: var(--fl-parchment, #f3e6c8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .fl-card__text {
@@ -182,6 +201,65 @@ button.fl-chip[aria-disabled='true'] {
 
 .fl-card__text--flavour.fl-card__text--long {
   font-size: clamp(10px, calc(var(--w) / 13.2), 15px);
+}
+
+/* Icon-and-label effects under the art, spread across the card as in the printed frames. */
+.fl-card__items {
+  margin-block: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fl-card__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  font-family: var(--fl-font-display, 'Germania One', 'IM Fell English', Georgia, serif);
+  font-size: clamp(10px, calc(var(--w) / 10.5), 20px);
+  line-height: 1.1;
+  color: var(--fl-ink, #2b1d14);
+}
+
+.fl-card__item > span {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 400;
+}
+
+.fl-card__item > svg {
+  width: calc(var(--w) * 0.2);
+  height: auto;
+  aspect-ratio: 1;
+}
+
+/* A row of icons above effect text: smaller, and the text keeps the space below. */
+.fl-card__items--compact {
+  margin-block: 2px 0;
+  justify-content: center;
+  gap: calc(var(--w) * 0.06);
+}
+
+.fl-card__items--compact .fl-card__item {
+  font-size: clamp(10px, calc(var(--w) / 13), 15px);
+}
+
+.fl-card__items--compact .fl-card__item > svg {
+  width: calc(var(--w) * 0.13);
+}
+
+.fl-card__items-plus {
+  flex: none;
+  font-family: var(--fl-font-display, 'Germania One', 'IM Fell English', Georgia, serif);
+  font-size: calc(var(--w) * 0.16);
+  line-height: 1;
+  color: var(--fl-ink, #2b1d14);
 }
 
 .fl-card__word {
@@ -335,12 +413,11 @@ button.fl-chip:hover:not([aria-disabled='true']) {
    title of up to two lines and two lines of face text. The full text is one click away in the zoom. */
 @container (max-width: 103px) {
   .fl-card .fl-card__banner {
-    padding: 2px 0;
+    padding: 1px 4px 2px;
     font-size: 9.5px;
-    letter-spacing: 0.04em;
   }
   .fl-card .fl-card__art {
-    height: calc(var(--w) * 0.3);
+    height: calc(var(--w) * 0.42);
     gap: 3px;
   }
   .fl-card .fl-card__badge {
@@ -371,6 +448,13 @@ button.fl-chip:hover:not([aria-disabled='true']) {
   }
 }
 
+/* Felt-size cards have no room for an icon row as well as text; the zoom shows both. */
+@container (max-width: 103px) {
+  .fl-card .fl-card__items--compact {
+    display: none;
+  }
+}
+
 /* The smallest cards (the discard pile on phones): name and picture only. */
 @container (max-width: 72px) {
   .fl-card {
@@ -382,7 +466,8 @@ button.fl-chip:hover:not([aria-disabled='true']) {
     line-height: 1.16;
     overflow-wrap: anywhere;
   }
-  .fl-card .fl-card__text {
+  .fl-card .fl-card__text,
+  .fl-card .fl-card__items {
     display: none;
   }
 }
