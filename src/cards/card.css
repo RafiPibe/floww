@@ -477,3 +477,11 @@ button.fl-chip:hover:not([aria-disabled='true']) {
     display: none;
   }
 }
+
+/* A large card drawn small (the Action overlay on a landscape phone): a shorter art panel leaves the text its
+   lines. */
+@container (max-width: 180px) {
+  .fl-card--large .fl-card__art {
+    height: calc(var(--w) * 0.44);
+  }
+}

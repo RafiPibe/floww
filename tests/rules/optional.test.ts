@@ -107,7 +107,9 @@ test('Wandering Bard: discard chosen Goals from hand and draw that many', () => 
   const p = ok(applyMove(s, 'a', use('wandering-bard'), 0));
   expect(p.pending).toHaveLength(1);
   const pr = p.pending[0]!;
-  expect(pr).toMatchObject({ player: 'a', kind: 'choose-cards', options: ['g-charge', 'g-goose-knight'], min: 0, max: 2 });
+  expect(pr).toMatchObject({ player: 'a', kind: 'choose-cards', options: ['g-charge', 'g-goose-knight'], min: 1, max: 2 });
+  // Choosing nothing would waste the use: it must be at least one Goal.
+  expect(err(applyMove(p, 'a', { type: 'answer', promptId: pr.id, choice: [] }, 0))).toBe('invalid-choice');
   expect(p.turn.usedOnce).toEqual(['wandering-bard']);
   const n = ok(applyMove(p, 'a', { type: 'answer', promptId: pr.id, choice: ['g-charge', 'g-goose-knight'] }, 0));
   expect(P(n, 'a').hand).toEqual(['k-sword', 'k-gold', 'k-ale']);

@@ -72,11 +72,14 @@ function useBarter(s: GameState, p: PlayerId): EngineError | null {
   return null;
 }
 
-/** Wandering Bard: choose any number of Goals in hand (0 allowed); the answer discards them and draws as many. The move handler requires at least one Goal in hand. */
+/**
+ * Wandering Bard: choose one or more Goals in hand; the answer discards them and draws as many. At least one,
+ * because the use is spent on the move: a Confirm with nothing picked would do nothing and waste it.
+ */
 function useWanderingBard(s: GameState, p: PlayerId, now: number): EngineError | null {
   const goals = getPlayer(s, p).hand.filter(id => isType(id, 'goal'));
   createPrompt(s, {
-    player: p, kind: 'choose-cards', options: goals, min: 0, max: goals.length,
+    player: p, kind: 'choose-cards', options: goals, min: 1, max: goals.length,
     resume: { handler: 'wandering-bard', data: {} },
   }, now);
   return null;

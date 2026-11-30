@@ -8,6 +8,7 @@
 //   log=open              the log strip or the phone's log panel open
 //   others=closed|open    the other players' strip closed or open
 //   waiting               Ben's turn, waiting for Ben and Cara to choose (the waiting banner)
+//   action                Ben's Pillage resolving: the Action overlay with the Goal and the Keepers beside it
 import type { Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { End } from '../screens/End.tsx';
@@ -84,6 +85,8 @@ export function renderFixture(root: Root) {
   const prompt = promptFor(q.get('prompt'));
   if (q.has('waiting')) view = { ...view, turn: { ...view.turn, player: 'ben' }, waitingOn: ['ben', 'cara'], hints: NO_HINTS };
   if (prompt) view = { ...view, myPrompts: [prompt], hints: NO_HINTS, resolving: prompt.kind === 'assign-cards' ? ['a-feast-for-all'] : ['a-pillage'] };
+  // An Action in play with no prompt for me: the Action overlay with the Goal and Keepers beside it.
+  if (q.has('action')) view = { ...view, turn: { ...view.turn, player: 'ben' }, resolving: ['a-pillage'], waitingOn: ['ben'], hints: NO_HINTS };
 
   const s = sessionStore.getState();
   s.reset();

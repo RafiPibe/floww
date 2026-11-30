@@ -1623,7 +1623,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 56px;
+  gap: 40px;
   padding: 16px;
   background: rgba(12, 7, 3, 0.72);
   backdrop-filter: blur(3px);
@@ -1670,14 +1670,64 @@
 }
 
 .fl-action__hint {
+  margin: 0;
+  text-align: center;
+  font-size: 16px;
+  color: #f3e6c8;
+}
+
+/* Beside the big Action: the Goal on the left, everyone's Keepers and Creepers on the right. */
+.fl-action__side {
+  align-self: center;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  width: 220px;
-  text-align: center;
-  font-size: 17px;
-  color: #f3e6c8;
+  width: 260px;
+  max-height: calc(100vh - 40px);
+  overflow: hidden;
+  padding: 12px 14px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(201, 162, 39, 0.5);
+  background: rgba(27, 16, 9, 0.85);
+}
+
+.fl-action__side--goal {
+  width: auto;
+  min-width: 170px;
+}
+
+.fl-action__side-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--fl-gold-bright, #e6c45a);
+}
+
+.fl-action__side-empty {
+  margin: 0;
+  font-style: italic;
+  color: #e8d9b5;
+}
+
+.fl-action__player {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fl-action__player-name {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--fl-parchment, #f3e6c8);
+}
+
+.fl-action__player .fl-chip {
+  height: 26px;
+  font-size: 13px;
 }
 
 .fl-action__hint strong {
@@ -1728,13 +1778,15 @@
 }
 
 @media (max-width: 900px) {
-  .fl-action__hint {
+  .fl-action__hint,
+  .fl-action__side {
     display: none;
   }
 }
 
 .fl-table[data-layout='phone'] {
-  --fl-action-w: min(210px, calc((100vh - 90px) / 1.4));
+  /* Room for the title above and the waiting banner below a landscape phone's short screen. */
+  --fl-action-w: min(210px, calc((100vh - 150px) / 1.4));
   --fl-rise-w: 96px;
   --fl-rise-goal-w: 130px;
 }
@@ -2270,4 +2322,46 @@
   justify-content: center;
   align-items: baseline;
   column-gap: 6px;
+}
+
+.fl-end-ready__title {
+  padding: 2px 16px 4px;
+  border-radius: 8px;
+  border: 2px solid var(--fl-gold-focus, #ffe08a);
+  background: linear-gradient(180deg, #3a2414 0%, #24160c 100%);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+  font-family: var(--fl-font-display, 'Germania One', 'IM Fell English', Georgia, serif);
+  font-size: 26px;
+  color: var(--fl-gold-focus, #ffe08a);
+  white-space: nowrap;
+}
+
+.fl-end-ready__count {
+  width: 52px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 2px solid var(--fl-ink, #2b1d14);
+  background: linear-gradient(180deg, #deb942 0%, var(--fl-gold, #c9a227) 60%, #b28b1c 100%);
+  box-shadow: 0 0 0 3px rgba(255, 224, 138, 0.55), 0 6px 16px rgba(0, 0, 0, 0.5);
+  font-family: var(--fl-font-display, 'Germania One', 'IM Fell English', Georgia, serif);
+  font-size: 30px;
+  color: var(--fl-ink, #2b1d14);
+}
+
+/* In the Action overlay's list the chips drop their type word (the colour says it, and the overlay is
+   decoration), so several fit on a line and eight players fit the screen. */
+.fl-action__player .fl-chip__type {
+  display: none;
+}
+
+.fl-action__player .fl-chips {
+  gap: 4px;
+  min-height: 0;
+}
+
+.fl-action__player .fl-chip {
+  padding: 0 8px 0 6px;
 }
