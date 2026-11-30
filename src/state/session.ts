@@ -13,6 +13,8 @@ export interface RoomInfo {
   hostId: string;
   status: RoomStatus;
   turnTimerMs: number | null;
+  /** False when the host chose to play without Creepers. */
+  creepers: boolean;
   currentGameId: string | null;
   /** Epoch ms. */
   createdAt: number;
@@ -40,7 +42,7 @@ export interface RoomDbRow {
   code: string;
   host_id: string;
   status: RoomStatus;
-  settings?: { turnTimerMs?: number | null } | null;
+  settings?: { turnTimerMs?: number | null; creepers?: boolean } | null;
   current_game_id: string | null;
   created_at: string;
 }
@@ -129,6 +131,7 @@ function toRoom(row: RoomDbRow): RoomInfo {
     hostId: row.host_id,
     status: row.status,
     turnTimerMs: row.settings?.turnTimerMs ?? null,
+    creepers: row.settings?.creepers !== false,
     currentGameId: row.current_game_id,
     createdAt: toMs(row.created_at),
   };

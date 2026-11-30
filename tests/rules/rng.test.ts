@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import type { GameState, RngState } from '../../supabase/functions/_shared/rules/types.ts';
 import { nextFloat, randInt, seedRng, shuffle } from '../../supabase/functions/_shared/rules/rng.ts';
 import { createGame } from '../../supabase/functions/_shared/rules/index.ts';
+import { CREEPER_CARDS } from '../../supabase/functions/_shared/rules/setup.ts';
 import { seed4 } from './helpers.ts';
 
 const fresh = (seed: RngState) => ({ rng: seedRng(seed) }) as GameState;
@@ -92,4 +93,16 @@ test('randInt throws RangeError for n < 1 or non-integer n', () => {
   expect(() => randInt(s, -3)).toThrow(RangeError);
   expect(() => randInt(s, 2.5)).toThrow(RangeError);
   expect(() => randInt(s, Number.NaN)).toThrow(RangeError);
+});
+
+test('a game without Creepers leaves out the Creepers, the Goal that needs one and the Creeper-only Actions', () => {
+  expect([...CREEPER_CARDS].sort()).toEqual([
+    'a-holy-water', 'a-pass-the-plague', 'c-curse', 'c-dragon', 'c-plague', 'c-taxes', 'g-slay-the-dragon',
+  ]);
+  const pl = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
+  const all = (g: GameState) => [...g.deck, ...g.discard, ...g.rules, ...g.goals, ...g.players.flatMap(p => [...p.hand, ...p.inPlay])];
+  const without = createGame(pl, { seed: seed4(5), turnTimerMs: null, now: 0, creepers: false });
+  expect(all(without).filter(id => CREEPER_CARDS.has(id))).toEqual([]);
+  const withThem = createGame(pl, { seed: seed4(5), turnTimerMs: null, now: 0 });
+  expect(all(withThem).length - all(without).length).toBe(CREEPER_CARDS.size);
 });

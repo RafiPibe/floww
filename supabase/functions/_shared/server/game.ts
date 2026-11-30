@@ -66,7 +66,7 @@ export function buildCommit(
 }
 
 export async function startGame(
-  d: Deps, user: string, body: { roomId: unknown; turnTimerMs?: unknown },
+  d: Deps, user: string, body: { roomId: unknown; turnTimerMs?: unknown; creepers?: unknown },
 ): Promise<HandlerResult<{ gameId: string; version: number }>> {
   const b = asRecord(body);
   if (!b || typeof b.roomId !== 'string') return fail('bad-request');
@@ -74,6 +74,7 @@ export async function startGame(
   if (rawTimer !== undefined && rawTimer !== null && (typeof rawTimer !== 'number' || !TURN_TIMER_OPTIONS.includes(rawTimer))) {
     return fail('bad-request');
   }
+  if (b.creepers !== undefined && typeof b.creepers !== 'boolean') return fail('bad-request');
 
   const m = await access(d, b.roomId, user);
   if (typeof m === 'string') return fail(m);
@@ -84,13 +85,14 @@ export async function startGame(
   if (seated.length < MIN_PLAYERS || seated.length > MAX_PLAYERS) return fail('not-enough-players');
 
   const turnTimerMs = rawTimer === undefined ? room.settings.turnTimerMs : (rawTimer as number | null);
+  const creepers = typeof b.creepers === 'boolean' ? b.creepers : room.settings.creepers !== false;
   const state = createGame(seated.map(p => ({ id: p.userId, name: p.name })), {
-    seed: d.random.seed(), turnTimerMs, now: d.now,
+    seed: d.random.seed(), turnTimerMs, now: d.now, creepers,
   });
   const gameId = d.random.uuid();
   const c = buildCommit(gameId, null, state, seated, 0);
   const row: GameRow = { id: gameId, roomId: room.id, state, version: state.version };
-  const patch: RoomPatch = { status: 'playing', currentGameId: gameId, settings: { ...room.settings, turnTimerMs } };
+  const patch: RoomPatch = { status: 'playing', currentGameId: gameId, settings: { ...room.settings, turnTimerMs, creepers } };
   if (room.hostId !== user) patch.hostId = user;
   const res = await d.store.createGame(row, c.views, c.log, patch, 'lobby');
   if (res === 'wrong-status') return fail('wrong-status');

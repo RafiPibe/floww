@@ -265,6 +265,18 @@ describe('Portrait notice', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Floww' })).toBeVisible();
   });
 
+  it('closes when asked and stays closed for the visit', async () => {
+    mockScreen(390, 844);
+    seed(midView());
+    const { unmount } = render(<Table />);
+    await userEvent.setup().click(within(screen.getByTestId('rotate-notice')).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByTestId('rotate-notice')).toBeNull();
+    unmount();
+    render(<Table />);
+    expect(screen.queryByTestId('rotate-notice')).toBeNull();
+    sessionStorage.clear();
+  });
+
   it('does not show the notice on Home, which works upright', () => {
     mockScreen(390, 844);
     renderApp();

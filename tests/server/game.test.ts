@@ -92,6 +92,18 @@ test('startGame: host only, needs 2 players, writes state, one view per player, 
   expect(await startGame(d, 'u1', { roomId })).toEqual({ ok: false, error: 'wrong-status' });
 });
 
+test('startGame can leave out Creepers, and the room keeps the choice', async () => {
+  const { store, d, roomId } = await lobby(2);
+  expect(await startGame(d, 'u1', { roomId, creepers: 'no' })).toEqual({ ok: false, error: 'bad-request' });
+  const res = await startGame(d, 'u1', { roomId, creepers: false });
+  if (!res.ok) throw new Error(res.error);
+  const snap = store.snapshot();
+  const s = snap.games[0]!.state;
+  const cards = [...s.deck, ...s.discard, ...s.players.flatMap(p => [...p.hand, ...p.inPlay])];
+  expect(cards.some(id => id.startsWith('c-'))).toBe(false);
+  expect(snap.rooms[0]!.settings.creepers).toBe(false);
+});
+
 test('startGame keeps the room timer when none is given', async () => {
   const { store, d, roomId } = await lobby(2, 120000);
   const res = await startGame(d, 'u1', { roomId });

@@ -364,10 +364,11 @@ describe('Lobby', () => {
     mocks.callFunction.mockResolvedValue({ ok: true, data: { gameId: 'g1', version: 1 } });
     await openLobby(roomRow(), [playerRow('me', 'Ben', 0), playerRow('a', 'Ana', 1)]);
     const user = userEvent.setup();
-    expect(screen.getByRole('radio', { name: 'Off' })).toBeChecked();
-    await user.click(screen.getByRole('radio', { name: '120 s' }));
+    const timer = screen.getByRole('radiogroup', { name: 'Turn timer' });
+    expect(within(timer).getByRole('radio', { name: 'Off' })).toBeChecked();
+    await user.click(within(timer).getByRole('radio', { name: '120 s' }));
     await user.click(screen.getByRole('button', { name: 'Start' }));
-    expect(mocks.callFunction).toHaveBeenCalledWith('start-game', { roomId: ROOM_ID, turnTimerMs: 120000 });
+    expect(mocks.callFunction).toHaveBeenCalledWith('start-game', { roomId: ROOM_ID, turnTimerMs: 120000, creepers: true });
   });
 
   it('sends null for Off and starts from the room setting', async () => {
@@ -377,10 +378,30 @@ describe('Lobby', () => {
       playerRow('a', 'Ana', 1),
     ]);
     const user = userEvent.setup();
-    expect(screen.getByRole('radio', { name: '60 s' })).toBeChecked();
-    await user.click(screen.getByRole('radio', { name: 'Off' }));
+    const timer = screen.getByRole('radiogroup', { name: 'Turn timer' });
+    expect(within(timer).getByRole('radio', { name: '60 s' })).toBeChecked();
+    await user.click(within(timer).getByRole('radio', { name: 'Off' }));
     await user.click(screen.getByRole('button', { name: 'Start' }));
-    expect(mocks.callFunction).toHaveBeenCalledWith('start-game', { roomId: ROOM_ID, turnTimerMs: null });
+    expect(mocks.callFunction).toHaveBeenCalledWith('start-game', { roomId: ROOM_ID, turnTimerMs: null, creepers: true });
+  });
+
+  it('sends Creepers off with start-game, and the others see the choice', async () => {
+    mocks.callFunction.mockResolvedValue({ ok: true, data: { gameId: 'g1', version: 1 } });
+    await openLobby(roomRow(), [playerRow('me', 'Ben', 0), playerRow('a', 'Ana', 1)]);
+    const user = userEvent.setup();
+    const creepers = screen.getByRole('radiogroup', { name: 'Creepers' });
+    expect(within(creepers).getByRole('radio', { name: 'On' })).toBeChecked();
+    await user.click(within(creepers).getByRole('radio', { name: 'Off' }));
+    await user.click(screen.getByRole('button', { name: 'Start' }));
+    expect(mocks.callFunction).toHaveBeenCalledWith('start-game', { roomId: ROOM_ID, turnTimerMs: null, creepers: false });
+  });
+
+  it('tells a guest whether Creepers are on', async () => {
+    await openLobby(roomRow({ host_id: 'a', settings: { turnTimerMs: null, creepers: false } }), [
+      playerRow('a', 'Ana', 0),
+      playerRow('me', 'Ben', 1),
+    ]);
+    expect(screen.getByText(/Creepers: Off\./)).toBeInTheDocument();
   });
 
   it('shows a start error', async () => {

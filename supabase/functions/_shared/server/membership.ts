@@ -140,7 +140,7 @@ export async function rematch(
   if (seated.length < MIN_PLAYERS || seated.length > MAX_PLAYERS) return fail('not-enough-players');
 
   const state = createGame(seated.map(p => ({ id: p.userId, name: p.name })), {
-    seed: d.random.seed(), turnTimerMs: room.settings.turnTimerMs, now: d.now,
+    seed: d.random.seed(), turnTimerMs: room.settings.turnTimerMs, now: d.now, creepers: room.settings.creepers !== false,
   });
   const gameId = d.random.uuid();
   const c = buildCommit(gameId, null, state, seated, 0);

@@ -15,7 +15,7 @@ interface DbRoom {
   code: string;
   host_id: string;
   status: RoomStatus;
-  settings: { turnTimerMs: number | null };
+  settings: { turnTimerMs: number | null; creepers?: boolean };
   current_game_id: string | null;
   created_at: string;
 }
