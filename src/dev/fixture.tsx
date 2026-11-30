@@ -2,7 +2,7 @@
 // FLOWW_FIXTURES=1 (see vite.config.ts and main.tsx); a normal build leaves this file out completely.
 // It never talks to the server: the room has no current game id, so the table does not subscribe.
 //
-// Address: /__fixture?screen=home|lobby for those screens, or /__fixture?view=big|six|mid|start plus, optionally,
+// Address: /__fixture?screen=home|lobby|end for those screens, or /__fixture?view=big|six|mid|start plus, optionally,
 //   prompt=assign|cards   one open prompt for me
 //   zoom=<card id>        a card open large
 //   log=open              the log strip or the phone's log panel open
@@ -10,6 +10,7 @@
 //   waiting               Ben's turn, waiting for Ben and Cara to choose (the waiting banner)
 import type { Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
+import { End } from '../screens/End.tsx';
 import { Home } from '../screens/Home.tsx';
 import { Lobby } from '../screens/Lobby.tsx';
 import { Table } from '../screens/Table.tsx';
@@ -35,23 +36,37 @@ function click(selector: string, at = 0) {
   document.querySelectorAll<HTMLElement>(selector)[at]?.click();
 }
 
-/** The Home and Lobby screens, for their own layout checks. */
+/** The Home, Lobby and End screens, for their own layout checks. */
 function renderScreen(root: Root, screen: string) {
   const s = sessionStore.getState();
   s.reset();
   s.setUser('me');
   s.applyRoom({
-    id: ROOM_ID, code: 'KNGHT', host_id: 'me', status: 'lobby', settings: { turnTimerMs: 60000 },
-    current_game_id: null, created_at: new Date(0).toISOString(),
+    id: ROOM_ID, code: 'KNGHT', host_id: 'me', status: screen === 'end' ? 'finished' : 'lobby', settings: { turnTimerMs: 60000 },
+    current_game_id: screen === 'end' ? GAME_ID : null, created_at: new Date(0).toISOString(),
   });
   const names = ['Ana', 'Ben', 'Cara', 'Dorian Blackwood', 'Elspeth', 'Fenwick the Bold'];
   s.applyPlayers(names.map((name, seat) => ({
     room_id: ROOM_ID, user_id: seat === 0 ? 'me' : `p${seat}`, name, seat, last_seen: new Date().toISOString(), left_at: null,
   })));
   s.setOnline(['me', 'p1', 'p3']);
+  if (screen === 'end') {
+    const view = midView({
+      ended: 'win',
+      winner: 'me',
+      goals: ['g-the-feast'],
+      players: [
+        { id: 'me', name: 'Ana', handCount: 2, inPlay: ['k-ale', 'k-bread', 'k-crown'], removed: false },
+        { id: 'ben', name: 'Ben', handCount: 3, inPlay: ['k-torch', 'k-sword'], removed: false },
+        { id: 'cara', name: 'Cara', handCount: 4, inPlay: ['k-goose'], removed: false },
+      ],
+    });
+    s.setGame(GAME_ID);
+    s.applyView({ game_id: GAME_ID, user_id: 'me', view, version: view.version });
+  }
   root.render(
     <MemoryRouter>
-      {screen === 'lobby' ? <Lobby /> : <Home />}
+      {screen === 'lobby' ? <Lobby /> : screen === 'end' ? <End onLeft={() => {}} /> : <Home />}
     </MemoryRouter>,
   );
   setTimeout(() => {

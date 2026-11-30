@@ -74,20 +74,22 @@ export function Lobby() {
     <main className="fl-page" data-testid="lobby">
       <h1 className="fl-title fl-lobby__title">Waiting room</h1>
       <div className="fl-panel">
-        <div className="fl-code-line">
-          <div>
-            <div className="fl-label">Room code</div>
-            <div className="fl-code-badge" aria-label={`Room code ${room.code.split('').join(' ')}`}>
-              {room.code}
+        <div className="fl-code-card">
+          <div className="fl-code-line">
+            <div>
+              <div className="fl-label fl-label--caps">Room code</div>
+              <div className="fl-code-badge" aria-label={`Room code ${room.code.split('').join(' ')}`}>
+                {room.code}
+              </div>
             </div>
+            <button type="button" className="fl-btn fl-secondary" onClick={copy}>
+              Copy link
+            </button>
           </div>
-          <button type="button" className="fl-btn fl-secondary" onClick={copy}>
-            Copy link
-          </button>
+          <p className={['fl-hint', copied && 'fl-hint--ok'].filter(Boolean).join(' ')} aria-live="polite">
+            {copied ? 'Link copied' : 'Share the link or the code. Up to 6 players can sit down.'}
+          </p>
         </div>
-        <p className="fl-hint" aria-live="polite">
-          {copied ? 'Link copied' : 'Share the link or the code. Up to 6 players can sit down.'}
-        </p>
 
         <h2>At the table</h2>
         <ul className="fl-players">
@@ -96,7 +98,7 @@ export function Lobby() {
             .map((p) => {
               const isOnline = online.has(p.userId);
               return (
-                <li key={p.userId} className="fl-player" data-name={p.name}>
+                <li key={p.userId} className={['fl-player', p.userId === me && 'fl-player--me'].filter(Boolean).join(' ')} data-name={p.name}>
                   <span className="fl-seat">{p.seat + 1}</span>
                   <span className="fl-name">
                     {p.name}
@@ -136,7 +138,7 @@ export function Lobby() {
         <ErrorLine text={error} />
         <div className="fl-actions">
           {mayStart && (
-            <button type="button" className="fl-btn" onClick={start} disabled={busy}>
+            <button type="button" className="fl-btn fl-btn--grow" onClick={start} disabled={busy}>
               Start
             </button>
           )}

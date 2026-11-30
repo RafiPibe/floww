@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { callFunction, errorMessage } from '../lib/api.ts';
 import { findCurrentRoom } from '../lib/realtime.ts';
 import { supabaseConfigError } from '../lib/supabase.ts';
-import { CODE_LENGTH, ErrorLine, NameField, NAME_MAX, cleanCode, useRememberedName } from './shared.tsx';
+import { CODE_LENGTH, CandleMark, ErrorLine, NameField, NAME_MAX, cleanCode, useRememberedName } from './shared.tsx';
 import './screens.css';
 
 export function Home() {
@@ -58,18 +58,24 @@ export function Home() {
 
   return (
     <main className="fl-page" data-testid="home">
-      <h1 className="fl-title">Floww</h1>
-      <p className="fl-tagline">Gather round. The rules are about to change.</p>
+      <div className="fl-hero">
+        <CandleMark size={44} className="fl-candle-mark" />
+        <h1 className="fl-title">Floww</h1>
+        <p className="fl-tagline">Gather round. The rules are about to change.</p>
+        <div className="fl-ornament" aria-hidden="true" />
+      </div>
       <div className="fl-panel">
         {supabaseConfigError && <p className="fl-error">{supabaseConfigError}</p>}
         {/* Enter in the name field joins when a whole code is typed, and otherwise creates a room. */}
         <NameField value={name} onChange={setName} onEnter={() => void (busy ? undefined : code.length === CODE_LENGTH ? join() : create())} />
         <form onSubmit={create}>
-          <button type="submit" className="fl-btn" disabled={busy}>
+          <button type="submit" className="fl-btn fl-btn--block" disabled={busy}>
             Create room
           </button>
         </form>
-        <hr className="fl-divider" />
+        <div className="fl-divider-row" role="separator">
+          <span>or join a table</span>
+        </div>
         <form className="fl-row" onSubmit={join}>
           <div className="fl-field">
             <label htmlFor={codeId}>Room code</label>
@@ -77,6 +83,7 @@ export function Home() {
               id={codeId}
               className="fl-input fl-code"
               value={code}
+              placeholder="ABCDE"
               autoComplete="off"
               autoCapitalize="characters"
               spellCheck={false}
@@ -90,7 +97,7 @@ export function Home() {
         <ErrorLine text={error} />
       </div>
       {current && (
-        <Link className="fl-link" to={`/r/${current}`}>
+        <Link className="fl-link fl-link-pill" to={`/r/${current}`}>
           Back to your room {current}
         </Link>
       )}

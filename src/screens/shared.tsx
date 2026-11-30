@@ -33,6 +33,16 @@ export function cleanCode(raw: string): string {
   return raw.replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, CODE_LENGTH);
 }
 
+/** Small candle emblem shared by the front door and the table header. */
+export function CandleMark({ size = 30, className }: { size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="#E6C45A" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M12 3c2 3 2 5 0 7c-2-2-2-4 0-7z" />
+      <rect x="9" y="11" width="6" height="10" rx="1" />
+    </svg>
+  );
+}
+
 /** The name input. onEnter is for a field that sits outside a form, where Enter would otherwise do nothing. */
 export function NameField(props: { value: string; onChange: (v: string) => void; onEnter?: () => void }) {
   const id = useId();
@@ -43,6 +53,7 @@ export function NameField(props: { value: string; onChange: (v: string) => void;
         id={id}
         className="fl-input"
         value={props.value}
+        placeholder="Enter your name"
         maxLength={NAME_MAX}
         autoComplete="nickname"
         onChange={(e) => props.onChange(e.target.value)}

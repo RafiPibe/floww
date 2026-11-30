@@ -1,7 +1,30 @@
+:root {
+  --fl-parchment: #f3e6c8;
+  --fl-parchment-light: #fbf3de;
+  --fl-parchment-deep: #e6d4ae;
+  --fl-ink: #2b1d14;
+  --fl-ink-soft: #5a3a22;
+  --fl-gold: #c9a227;
+  --fl-gold-bright: #e6c45a;
+  --fl-gold-focus: #ffe08a;
+  --fl-vermilion: #b8321f;
+  --fl-wood: #2a1a10;
+  --fl-wood-deep: #1b1009;
+  --fl-rim: #5a3a22;
+  --fl-felt: #3f6b3a;
+  --fl-felt-dark: #22401f;
+  --fl-font-title: 'IM Fell English', Georgia, 'Times New Roman', serif;
+  --fl-font-body: 'EB Garamond', Georgia, 'Times New Roman', serif;
+}
+
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+html {
+  scrollbar-color: #8a6a3e var(--fl-wood-deep);
 }
 
 html,
@@ -12,14 +35,21 @@ body,
 }
 
 body {
-  font-family: 'EB Garamond', Georgia, 'Times New Roman', serif;
+  font-family: var(--fl-font-body);
   font-size: 18px;
-  color: #f3e6c8;
-  background-color: #2a1a10;
+  color: var(--fl-parchment);
+  background-color: var(--fl-wood);
   background-image:
-    radial-gradient(ellipse at 50% 30%, rgba(255, 190, 90, 0.22), rgba(255, 190, 90, 0) 60%),
-    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.12) 0, rgba(0, 0, 0, 0.12) 2px, rgba(0, 0, 0, 0) 2px, rgba(0, 0, 0, 0) 38px);
+    radial-gradient(ellipse at 50% 24%, rgba(255, 192, 96, 0.22), rgba(255, 192, 96, 0) 58%),
+    radial-gradient(ellipse at 50% 50%, transparent 48%, rgba(8, 4, 2, 0.52) 100%),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.16) 0 2px, transparent 2px 160px),
+    repeating-linear-gradient(0deg, rgba(255, 200, 120, 0.03) 0 1px, transparent 1px 7px);
   background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: rgba(201, 162, 39, 0.35);
 }
 
 button {

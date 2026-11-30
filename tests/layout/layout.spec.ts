@@ -39,6 +39,7 @@ const CASES: Case[] = [
   { name: 'zoom-rule', query: 'view=big&zoom=r-lean-winter', root: '.fl-zoom__box' },
   { name: 'home', query: 'screen=home' },
   { name: 'lobby', query: 'screen=lobby' },
+  { name: 'end', query: 'screen=end' },
 ];
 
 async function open(page: Page, query: string) {

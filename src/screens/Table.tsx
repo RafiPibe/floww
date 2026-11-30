@@ -33,6 +33,7 @@ import { disabledReason } from '../table/reasons.ts';
 import type { ZoomFrom } from '../table/types.ts';
 import { WinRise } from '../table/WinRise.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { CandleMark } from './shared.tsx';
 import { RotateNotice } from './RotateNotice.tsx';
 import '../table/table.css';
 
@@ -411,10 +412,7 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
     >
       <header className="fl-table__header">
         <div className="fl-table__brand">
-          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#E6C45A" strokeWidth="1.6" aria-hidden="true">
-            <path d="M12 3c2 3 2 5 0 7c-2-2-2-4 0-7z" />
-            <rect x="9" y="11" width="6" height="10" rx="1" />
-          </svg>
+          <CandleMark size={30} />
           <h1 className="fl-table__title">Floww</h1>
           <span className="fl-table__room">Room {room?.code}</span>
         </div>
