@@ -7,6 +7,8 @@ export const CORS_HEADERS: Readonly<Record<string, string>> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  // Lets browsers read the Date header, which the web client uses to estimate the server clock offset.
+  'Access-Control-Expose-Headers': 'Date',
 };
 
 export interface Reply {
@@ -29,6 +31,11 @@ export function statusFor(result: HandlerResult<unknown>): number {
 export function replyFor(result: HandlerResult<unknown>): Reply {
   if (!result.ok) return { status: statusFor(result), body: { ok: false, error: result.error } };
   return { status: 200, body: { ok: true, data: result.data } };
+}
+
+/** Status and headers (CORS plus JSON content type) for a reply; http.ts builds every JSON Response from it. */
+export function responseInit(r: Reply): { status: number; headers: Record<string, string> } {
+  return { status: r.status, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } };
 }
 
 export const SERVER_ERROR: Reply = { status: 500, body: { ok: false, error: 'server-error' } };

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { CardId, GameState, Move, PlayerId } from '../../supabase/functions/_shared/rules/index.ts';
 import {
-  ALL_CARD_IDS, applyMove, card, createGame, legalMoves, privateLog, publicLog, removeRule, toPlayerView,
+  ALL_CARD_IDS, applyMove, card, createGame, createPrompt, legalMoves, privateLog, publicLog, removeRule, toPlayerView,
 } from '../../supabase/functions/_shared/rules/internal.ts';
 import { scenario, seed4 } from './helpers.ts';
 
@@ -33,7 +33,7 @@ test('view: turn numbers, prompts, waitingOn', () => {
   expect('resume' in vb.myPrompts[0]!).toBe(false);
   expect(JSON.stringify(vb)).not.toContain('keep-goal');
   expect(va.waitingOn).toEqual(['b']);
-  expect(va.turn).toEqual({ player: 'a', plays: 0, playLimit: 2, drawCount: 1, deadline: null, pausedRemainingMs: null });
+  expect(va.turn).toEqual({ player: 'a', plays: 0, playLimit: 2, drawCount: 1, deadline: null, pausedRemainingMs: null, phase: 'play', usedOnce: [] });
   expect(va.me).toBe('a');
   expect(va.version).toBe(s.version);
 });
@@ -58,6 +58,58 @@ test('staging only visible to turn player', () => {
   expect(vb.staging).toBeNull();
   for (const id of n.staging) expect(JSON.stringify(vb)).not.toContain(id);
   expect(vb.waitingOn).toEqual(['a']);
+});
+
+test('resolving shows an Action while it waits for a prompt, to every player', () => {
+  const s = scenario({ hands: { a: ['a-royal-bounty'] }, deckTop: ['k-sword', 'k-shield', 'k-gold'] });
+  expect(toPlayerView(s, 'b').resolving).toEqual([]);
+  const n = ok(applyMove(s, 'a', { type: 'play', card: 'a-royal-bounty' }, 0));
+  expect(n.resolving).toEqual(['a-royal-bounty']);
+  for (const p of ['a', 'b', 'c']) expect(toPlayerView(n, p).resolving).toEqual(['a-royal-bounty']);
+});
+
+test('limits reflect Hand and Keeper limit rules, null without them', () => {
+  expect(toPlayerView(scenario({}), 'a').limits).toEqual({ hand: null, keeper: null });
+  const s = scenario({ rules: ['r-paupers-purse', 'r-modest-manor'] });
+  expect(toPlayerView(s, 'b').limits).toEqual({ hand: 1, keeper: 3 });
+});
+
+test('hints.playable equals the play moves legalMoves gives the turn player', () => {
+  const s = scenario({ rules: ['r-barter'], hands: { a: ['k-sword', 'k-shield'] } });
+  const v = toPlayerView(s, 'a');
+  const plays = legalMoves(s, 'a').filter(m => m.type === 'play').map(m => (m as { card: CardId }).card);
+  expect(v.hints.playable).toEqual(plays);
+  expect(v.hints.playable).toEqual(['k-sword', 'k-shield']);
+  expect(v.hints.canEndTurn).toBe(false);
+  expect(v.hints.mustPlayRandom).toBe(false);
+  expect(v.hints.usable).toEqual(['barter']);
+  const empty = toPlayerView(scenario({ hands: { a: [] } }), 'a');
+  expect(empty.hints).toEqual({ playable: [], canEndTurn: true, mustPlayRandom: false, usable: [] });
+});
+
+test('hints are empty for a non-turn player and while a prompt is open', () => {
+  const none = { playable: [], canEndTurn: false, mustPlayRandom: false, usable: [] };
+  const s = scenario({ rules: ['r-barter'], hands: { a: ['k-sword'], b: ['k-ale'] } });
+  expect(toPlayerView(s, 'b').hints).toEqual(none);
+  const t = scenario({ rules: ['r-double-quest'], goals: ['g-charge', 'g-the-feast'], hands: { a: ['k-sword'] } });
+  removeRule(t, 'r-double-quest', 'a', 0);
+  expect(t.pending.length).toBeGreaterThan(0);
+  expect(toPlayerView(t, 'a').hints).toEqual(none);
+  expect(toPlayerView(t, 'b').hints).toEqual(none);
+});
+
+test('hints.mustPlayRandom under Blindfolded Joust before the first play', () => {
+  const s = scenario({ rules: ['r-blindfolded-joust'], hands: { a: ['k-sword', 'k-shield'] } });
+  expect(toPlayerView(s, 'a').hints).toEqual({ playable: [], canEndTurn: false, mustPlayRandom: true, usable: [] });
+});
+
+test('view stays JSON-safe with the new fields', () => {
+  const s = scenario({ rules: ['r-barter', 'r-paupers-purse'], hands: { a: ['k-sword'], b: ['k-ale'] } });
+  for (const p of ['a', 'b']) {
+    const v = toPlayerView(s, p);
+    expect(JSON.parse(JSON.stringify(v))).toEqual(v);
+  }
+  expect(JSON.stringify(toPlayerView(s, 'a'))).not.toContain('k-ale');
 });
 
 test('publicLog and privateLog: draws are counts in public, names in the drawer\'s own log', () => {
@@ -173,4 +225,27 @@ test('index.ts exports only the public API', async () => {
     'STEP_CAP', 'TURN_TIMER_OPTIONS', 'applyMove', 'card', 'checkMove', 'createGame', 'isMove', 'legalMoves',
     'privateLog', 'publicLog', 'removePlayer', 'resolveTimeout', 'toPlayerView',
   ].sort());
+});
+
+test('view: waitingDeadline is the earliest open prompt deadline, the same for every viewer', () => {
+  const s = scenario({ timer: 60000, players: ['a', 'b', 'c'], hands: { a: ['k-sword'], b: ['k-ale', 'k-bread'], c: ['k-lute'] } });
+  expect(toPlayerView(s, 'a').waitingDeadline).toBeNull();
+  const resume = { handler: 'limit-discard', data: { limit: 'hand' } };
+  createPrompt(s, { player: 'c', kind: 'discard-to-limit', options: ['k-lute'], min: 1, max: 1, resume }, 5000);
+  createPrompt(s, { player: 'b', kind: 'discard-to-limit', options: ['k-ale', 'k-bread'], min: 1, max: 1, resume }, 2000);
+  // The turn player's own prompt has no deadline and does not count.
+  createPrompt(s, { player: 'a', kind: 'discard-to-limit', options: ['k-sword'], min: 1, max: 1, resume }, 1000);
+  for (const p of ['a', 'b', 'c']) {
+    const v = toPlayerView(s, p);
+    expect(v.waitingDeadline).toBe(2000 + 60000);
+    expect(JSON.parse(JSON.stringify(v))).toEqual(v);
+  }
+});
+
+test('view: waitingDeadline is null with prompts but no turn timer', () => {
+  const s = scenario({ rules: ['r-double-quest', 'r-two-deeds'], goals: ['g-charge', 'g-the-feast'] });
+  removeRule(s, 'r-double-quest', 'b', 0);
+  expect(toPlayerView(s, 'a').waitingOn).toEqual(['b']);
+  expect(toPlayerView(s, 'a').waitingDeadline).toBeNull();
+  expect(toPlayerView(s, 'b').waitingDeadline).toBeNull();
 });

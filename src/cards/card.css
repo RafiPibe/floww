@@ -1,0 +1,347 @@
+/* Card frame in the Candlelit Tavern look. Sizes come from --w (card width);
+   --tc is the type color (icons, borders), --tt the readable type text color. */
+
+.fl-card-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  vertical-align: bottom;
+}
+
+.fl-card {
+  width: var(--w);
+  height: calc(var(--w) * 1.4);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: calc(var(--w) * 0.064);
+  background: #f3e6c8;
+  color: #2b1d14;
+  border: 2px solid #c9a227;
+  border-radius: 9px;
+  box-shadow: 0 10px 18px rgba(0, 0, 0, 0.45);
+  font-family: 'EB Garamond', Georgia, 'Times New Roman', serif;
+  text-align: center;
+  overflow: hidden;
+  /* The card is a size container, so its parts can follow the width it is drawn at (--w), not the size it
+     was made for: the table shows hand-size cards as small as 76 px. */
+  container-type: inline-size;
+}
+
+button.fl-card,
+button.fl-chip {
+  margin: 0;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+button.fl-card:hover:not([aria-disabled='true']),
+button.fl-card:focus-visible:not([aria-disabled='true']) {
+  transform: translateY(-6px);
+  box-shadow: 0 16px 24px rgba(0, 0, 0, 0.5);
+}
+
+button.fl-card:focus-visible,
+button.fl-chip:focus-visible {
+  outline: 3px solid #ffe08a;
+  outline-offset: 3px;
+}
+
+button.fl-card[aria-disabled='true'],
+button.fl-chip[aria-disabled='true'] {
+  cursor: not-allowed;
+  filter: saturate(0.55) brightness(0.92);
+}
+
+.fl-card__banner {
+  display: block;
+  flex: none;
+  padding: 3px 0;
+  border-radius: 5px;
+  background: var(--tt);
+  color: #fff8e8;
+  font-size: clamp(10px, calc(var(--w) / 12.7), 16px);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.fl-card__art {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: calc(var(--w) * 0.46);
+  border-radius: 6px;
+  background: #fff9ec;
+  border: 1.5px solid var(--tc);
+  overflow: hidden;
+  /* Icon size from the drawn width; the svg's own width and height are only a fallback. */
+  --icon: calc(var(--w) * 0.36);
+}
+
+.fl-card__art[data-icons='many'] {
+  --icon: calc(var(--w) * 0.3);
+}
+
+.fl-card__art > svg {
+  flex: none;
+  width: auto;
+  height: min(var(--icon), 82%);
+  aspect-ratio: 1;
+}
+
+.fl-card__art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.fl-card__plus {
+  font-weight: 700;
+  font-size: calc(var(--w) * 0.15);
+  line-height: 1;
+  color: #2b1d14;
+}
+
+.fl-card__badge {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  min-width: clamp(22px, calc(var(--w) * 0.2), 44px);
+  height: clamp(22px, calc(var(--w) * 0.2), 44px);
+  padding: 0 4px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 2px solid #f3e6c8;
+  background: var(--tt);
+  color: #fff8e8;
+  font-weight: 700;
+  font-size: clamp(12px, calc(var(--w) * 0.115), 24px);
+  line-height: 1;
+}
+
+.fl-card__title {
+  display: block;
+  flex: none;
+  font-family: 'IM Fell English', Georgia, 'Times New Roman', serif;
+  font-size: calc(var(--w) / 8);
+  line-height: 1.1;
+}
+
+.fl-card__text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines, 3);
+  overflow: hidden;
+  font-size: max(12px, calc(var(--w) / 9.5));
+  font-weight: 600;
+  line-height: 1.22;
+}
+
+.fl-card__text--long {
+  font-size: max(11px, calc(var(--w) / 12.5));
+  line-height: 1.12;
+}
+
+.fl-card__text--flavour {
+  font-size: clamp(10px, calc(var(--w) / 11.2), 17px);
+  font-weight: 400;
+  font-style: italic;
+}
+
+.fl-card__text--flavour.fl-card__text--long {
+  font-size: clamp(10px, calc(var(--w) / 13.2), 15px);
+}
+
+.fl-card__word {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.fl-card__rules {
+  width: var(--w);
+  box-sizing: border-box;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid #c9a227;
+  background: #f3e6c8;
+  color: #2b1d14;
+  font-family: 'EB Garamond', Georgia, 'Times New Roman', serif;
+  font-size: 17px;
+  line-height: 1.35;
+  text-align: left;
+}
+
+/* In-play chip: a small pill with the icon and the card name. */
+.fl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px 0 7px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  border: 1px solid #c9a227;
+  background: var(--tt);
+  color: #fff8e8;
+  font-family: 'EB Garamond', Georgia, 'Times New Roman', serif;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+button.fl-chip {
+  min-height: 44px;
+}
+
+/* The type word in a chip, so the type is never shown by color alone. */
+.fl-chip__type {
+  margin-left: 2px;
+  padding-left: 6px;
+  border-left: 1px solid rgba(255, 248, 232, 0.55);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Tooltip for a disabled card: shows on hover and on keyboard focus. */
+.fl-card__tip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  width: max-content;
+  max-width: 220px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid #c9a227;
+  background: #2a1a10;
+  color: #f3e6c8;
+  font-family: 'EB Garamond', Georgia, 'Times New Roman', serif;
+  font-size: 15px;
+  line-height: 1.25;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 120ms ease;
+}
+
+.fl-card-wrap:hover .fl-card__tip,
+.fl-card-wrap:focus-within .fl-card__tip {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Back of a card: deep purple with gold rings, as on the deck. */
+.fl-card-back {
+  width: var(--w);
+  height: calc(var(--w) * 1.4);
+  box-sizing: border-box;
+  display: inline-block;
+  border-radius: 8px;
+  border: 2px solid #c9a227;
+  background-color: #3b2347;
+  background-image:
+    radial-gradient(circle at 50% 50%, #c9a227 0 calc(var(--w) * 0.1), transparent calc(var(--w) * 0.1 + 1px)),
+    repeating-radial-gradient(circle at 50% 50%, transparent 0 calc(var(--w) * 0.155), rgba(201, 162, 39, 0.35) calc(var(--w) * 0.155) calc(var(--w) * 0.167));
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.45);
+}
+
+/* Small cards: a shorter art box and a one-line title leave room for the text. */
+.fl-card--small .fl-card__art {
+  height: calc(var(--w) * 0.36);
+}
+
+.fl-card--small .fl-card__title {
+  font-size: calc(var(--w) / 9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fl-card--small .fl-card__text {
+  font-size: 11.5px;
+}
+
+.fl-card--small .fl-card__text--long {
+  font-size: 11px;
+}
+
+.fl-card--small .fl-card__text--flavour {
+  font-size: 10.5px;
+}
+
+/* Narrow cards (below 130 px): icons a little smaller, as the hand-made sizes were. */
+@container (max-width: 129px) {
+  .fl-card__art {
+    --icon: calc(var(--w) * 0.31);
+  }
+  /* A hand-size card drawn narrower: a shorter art box keeps four lines of long text inside the card. */
+  .fl-card--hand .fl-card__art {
+    height: calc(var(--w) * 0.4);
+  }
+  .fl-card__art[data-icons='many'] {
+    --icon: calc(var(--w) * 0.26);
+  }
+}
+
+/* Felt-size cards (below 104 px): a short art box with the badge beside the icon instead of over it, a
+   title of up to two lines and two lines of face text. The full text is one click away in the zoom. */
+@container (max-width: 103px) {
+  .fl-card .fl-card__banner {
+    padding: 2px 0;
+    font-size: 9.5px;
+    letter-spacing: 0.04em;
+  }
+  .fl-card .fl-card__art {
+    height: calc(var(--w) * 0.3);
+    gap: 3px;
+  }
+  .fl-card .fl-card__badge {
+    position: static;
+    min-width: 0;
+    width: auto;
+    height: auto;
+    padding: 1px 5px;
+    border-width: 1px;
+    font-size: 11px;
+  }
+  .fl-card .fl-card__title {
+    font-size: max(11px, calc(var(--w) / 8.5));
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    white-space: normal;
+  }
+  .fl-card .fl-card__text,
+  .fl-card .fl-card__text--long,
+  .fl-card .fl-card__text--flavour,
+  .fl-card .fl-card__text--flavour.fl-card__text--long {
+    --lines: 2 !important;
+    font-size: 10.5px;
+    line-height: 1.12;
+  }
+}
+
+/* The smallest cards (the discard pile on phones): name and picture only. */
+@container (max-width: 72px) {
+  .fl-card .fl-card__text {
+    display: none;
+  }
+}

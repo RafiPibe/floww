@@ -1,0 +1,1662 @@
+/* The game table in the Candlelit Tavern look: dark wood all around, a round felt table in candle light,
+   parchment cards with gold edges. Card widths are variables so smaller screens can shrink them. */
+
+.fl-table {
+  --fl-basic-big-w: 160px;
+  --fl-charter-w: 112px;
+  --fl-rule-w: 120px;
+  --fl-rule-many-w: 92px;
+  --fl-goal-w: 168px;
+  --fl-goal2-w: 124px;
+  --fl-pile-w: 90px;
+  --fl-hand-w: 140px;
+  --fl-action-w: 300px;
+  --fl-rise-w: 140px;
+  --fl-rise-goal-w: 190px;
+
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 28px 12px;
+  color: #f3e6c8;
+  background-color: #2a1a10;
+  background-image:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.18) 0 2px, transparent 2px 160px),
+    repeating-linear-gradient(0deg, rgba(255, 200, 120, 0.035) 0 1px, transparent 1px 7px),
+    radial-gradient(ellipse at 50% 45%, rgba(255, 170, 70, 0.22), transparent 60%);
+  position: relative;
+}
+
+.fl-table button:focus-visible,
+.fl-log:focus-visible,
+.fl-hand:focus-visible {
+  outline: 3px solid #ffe08a;
+  outline-offset: 3px;
+}
+
+/* Header */
+.fl-table__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fl-table__brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fl-table__title {
+  margin: 0;
+  font-family: 'IM Fell English', Georgia, 'Times New Roman', serif;
+  font-weight: 400;
+  font-size: 36px;
+  line-height: 1;
+}
+
+.fl-table__room {
+  font-size: 15px;
+  color: #d9c49a;
+  border: 1px solid #6b4a2e;
+  padding: 4px 10px;
+  border-radius: 4px;
+  letter-spacing: 0.06em;
+}
+
+.fl-table__tools {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+/* Notice */
+.fl-notice {
+  /* Floats over the table so the layout does not jump when a notice comes and goes. */
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  /* Above an open prompt (40), so an error about the answer can be read; below the card zoom (50). */
+  z-index: 45;
+  max-width: calc(100% - 24px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px 4px 16px;
+  border-radius: 8px;
+  border: 1px solid #c9a227;
+  background: #3a2516;
+  color: #f3e6c8;
+  font-size: 17px;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+}
+
+.fl-notice__close {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #f3e6c8;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fl-notice__close:hover {
+  background: rgba(243, 230, 200, 0.12);
+}
+
+/* Opponents */
+.fl-opponents {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 18px 56px;
+}
+
+.fl-opponent {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 40px;
+}
+
+.fl-opponent--turn {
+  background: rgba(201, 162, 39, 0.12);
+  box-shadow: 0 0 0 1px rgba(230, 196, 90, 0.6);
+}
+
+.fl-opponent--removed {
+  opacity: 0.55;
+}
+
+.fl-opponent__badge {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #5a3a22;
+  border: 2px solid #c9a227;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'IM Fell English', Georgia, 'Times New Roman', serif;
+  font-size: 27px;
+}
+
+.fl-opponent--turn .fl-opponent__badge {
+  box-shadow: 0 0 0 3px #2a1a10, 0 0 0 5px #e6c45a, 0 0 18px rgba(255, 190, 90, 0.6);
+}
+
+.fl-opponent__info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fl-opponent__line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.fl-opponent__name {
+  font-size: 21px;
+  font-weight: 600;
+}
+
+.fl-opponent__count {
+  font-size: 15px;
+  color: #d9c49a;
+}
+
+.fl-opponent__state {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #e6c45a;
+}
+
+.fl-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 30px;
+}
+
+/* Four or five opponents: smaller badges and chips and closer together, so a usual table wraps into two
+   rows. Opponents with many Keepers may need a third; their chips stay on one line each. */
+.fl-opponents[data-count='4'],
+.fl-opponents[data-count='5'] {
+  gap: 8px 26px;
+}
+
+.fl-opponents[data-count='4'] .fl-opponent,
+.fl-opponents[data-count='5'] .fl-opponent {
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fl-opponents[data-count='4'] .fl-opponent__badge,
+.fl-opponents[data-count='5'] .fl-opponent__badge {
+  width: 46px;
+  height: 46px;
+  font-size: 23px;
+}
+
+.fl-opponents[data-count='4'] .fl-opponent__name,
+.fl-opponents[data-count='5'] .fl-opponent__name {
+  font-size: 19px;
+}
+
+.fl-opponents[data-count='4'] .fl-chips,
+.fl-opponents[data-count='5'] .fl-chips {
+  gap: 5px;
+}
+
+.fl-opponents[data-count='4'] .fl-chip,
+.fl-opponents[data-count='5'] .fl-chip {
+  gap: 4px;
+  padding: 0 8px 0 6px;
+  font-size: 14px;
+}
+
+.fl-opponents[data-count='4'] .fl-chip__type,
+.fl-opponents[data-count='5'] .fl-chip__type {
+  padding-left: 5px;
+  font-size: 10px;
+}
+
+.fl-opponent__info {
+  min-width: 0;
+}
+
+
+/* Felt. The wrapper lets the waiting banner sit on the felt's lower rim without moving the layout. */
+.fl-felt-wrap {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.fl-felt {
+  flex: 1 1 auto;
+  margin: 0 40px;
+  border-radius: 200px / 90px;
+  background: radial-gradient(ellipse at 50% 40%, #3f6b3a, #22401f 75%);
+  box-shadow:
+    inset 0 0 0 10px #5a3a22,
+    inset 0 0 0 13px #c9a227,
+    inset 0 0 60px rgba(0, 0, 0, 0.55),
+    0 18px 40px rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding: 22px 48px;
+}
+
+.fl-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(201, 162, 39, 0.45);
+  background: rgba(10, 25, 8, 0.25);
+}
+
+.fl-area--start {
+  padding: 12px 30px 16px;
+}
+
+.fl-area--rules {
+  border-color: #c98a2a;
+  background: rgba(168, 107, 16, 0.14);
+}
+
+.fl-area--goal {
+  border-color: #d46a55;
+  background: rgba(184, 50, 31, 0.12);
+}
+
+.fl-area__label {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #f3e6c8;
+}
+
+.fl-area--rules .fl-area__label {
+  color: #f0b456;
+}
+
+.fl-area--goal .fl-area__label {
+  color: #f08a76;
+}
+
+.fl-area__note {
+  font-size: 15px;
+  font-style: italic;
+  color: #e8d9b5;
+}
+
+.fl-area__cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  max-width: 560px;
+}
+
+/* Four or more New Rules: smaller cards, at most four to a row. */
+.fl-area__cards--many {
+  max-width: calc(var(--fl-rule-many-w) * 4 + 30px);
+}
+
+/* Tall desktop windows have room for three rows of New Rules before the area scrolls. */
+@media (min-height: 1000px) {
+  .fl-table[data-layout='desktop'] .fl-area__cards--scroll {
+    max-height: calc(var(--fl-rule-many-w) * 1.4 * 3 + 36px);
+  }
+}
+
+/* Five or six players on a desktop: the opponents need a second row, so the felt and hand cards are a
+   little smaller and the opponents' name lines a little tighter. A usual 6-player game then fits 1280 x 800. */
+.fl-table[data-layout='desktop'][data-crowd] {
+  --fl-basic-big-w: 136px;
+  --fl-charter-w: 104px;
+  --fl-rule-w: 108px;
+  --fl-goal-w: 128px;
+  --fl-goal2-w: 112px;
+  --fl-pile-w: 84px;
+  --fl-hand-w: 128px;
+}
+
+.fl-table[data-layout='desktop'][data-crowd] .fl-opponent__info {
+  gap: 2px;
+}
+
+.fl-table[data-layout='desktop'][data-crowd] .fl-opponent__name {
+  font-size: 18px;
+}
+
+.fl-table[data-layout='desktop'][data-crowd] .fl-table__mine {
+  min-height: 0;
+}
+
+/* A crowded felt (four or more New Rules): less padding, so the Charter, New Rules, Goals and piles keep to
+   one row. */
+.fl-felt--crowded {
+  margin: 0 16px;
+  padding: 18px 28px;
+  gap: 12px;
+}
+
+/* More than two rows: the area shows one and a half rows and scrolls, so the cut row says there is more.
+   The padding leaves room for a card's hover lift and focus ring inside the scrolling box. */
+.fl-area__cards--scroll {
+  max-width: calc(var(--fl-rule-many-w) * 4 + 30px + 22px);
+  max-height: calc(var(--fl-rule-many-w) * 1.4 * 1.5 + 26px);
+  overflow-y: auto;
+  padding: 8px 6px 8px 8px;
+  scrollbar-color: #c98a2a rgba(10, 25, 8, 0.4);
+  scrollbar-width: thin;
+}
+
+.fl-area__empty {
+  width: var(--fl-goal-w);
+  height: calc(var(--fl-goal-w) * 1.4);
+  border-radius: 9px;
+  border: 2px dashed rgba(240, 138, 118, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  text-align: center;
+  font-style: italic;
+  font-size: 16px;
+  color: #f3e6c8;
+}
+
+.fl-piles {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.fl-pile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+}
+
+.fl-pile .fl-card-back {
+  box-shadow: 3px 3px 0 #1a0f08, 6px 6px 0 #1a0f08;
+}
+
+.fl-pile__empty {
+  width: var(--fl-pile-w);
+  height: calc(var(--fl-pile-w) * 1.4);
+  border-radius: 8px;
+  border: 2px dashed rgba(243, 230, 200, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-style: italic;
+  font-size: 15px;
+}
+
+/* Turn bar */
+.fl-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  font-size: 18px;
+}
+
+.fl-status__who {
+  font-family: 'IM Fell English', Georgia, 'Times New Roman', serif;
+  font-size: 24px;
+  color: #f3e6c8;
+}
+
+.fl-status__who--mine {
+  color: #e6c45a;
+}
+
+.fl-pill {
+  padding: 6px 14px;
+  border: 1px solid #6b4a2e;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.fl-pill--limit {
+  border-color: #8a6a3e;
+  background: rgba(58, 37, 22, 0.6);
+}
+
+.fl-turn-btn {
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1px solid #c9a227;
+  background: #3a2516;
+  color: #f3e6c8;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fl-turn-btn:hover:not(:disabled) {
+  background: #4a311d;
+}
+
+.fl-turn-btn--end {
+  border-color: transparent;
+  background: #c9a227;
+  color: #2a1a10;
+}
+
+.fl-turn-btn--end:hover:not(:disabled) {
+  background: #d8b43a;
+}
+
+.fl-turn-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* My row: in play, hand, log */
+.fl-table__mine {
+  display: flex;
+  gap: 22px;
+  align-items: flex-end;
+  min-height: 240px;
+}
+
+/* Scoped to the table: the screens use .fl-label on parchment with dark text. */
+.fl-table .fl-label {
+  font-size: 15px;
+  color: #d9c49a;
+}
+
+.fl-muted {
+  margin: 0;
+  font-size: 15px;
+  font-style: italic;
+  color: #d9c49a;
+}
+
+.fl-inplay {
+  flex: none;
+  width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-self: flex-end;
+  padding-bottom: 12px;
+}
+
+.fl-hand {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: safe center;
+  align-items: flex-end;
+  padding: 26px 20px 8px 12px;
+  /* The narrowest slice of a card that stays in view when the hand is full. */
+  --fl-hand-slice: calc(var(--fl-hand-w) * 0.5);
+}
+
+.fl-hand[data-many] {
+  --fl-hand-slice: calc(var(--fl-hand-w) * 0.46);
+}
+
+/* In a full hand only the left part of most cards shows, so the type word and name start at the left. */
+.fl-hand[data-many] .fl-card__banner,
+.fl-hand[data-many] .fl-card__title {
+  text-align: left;
+  padding-left: 6px;
+}
+
+/* The cards do not fit even as slices: the hand scrolls sideways (Hand.tsx measures this). The wider left
+   padding keeps the first card's tilted corner inside the scrolling box. */
+.fl-hand--scroll {
+  padding-left: 30px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  justify-content: flex-start;
+  scrollbar-color: #c9a227 rgba(20, 12, 6, 0.6);
+}
+
+/* Each card sits in a slot that may shrink to a slice; the card keeps its width and the next card covers
+   the rest. The last card always shows whole. Hover or focus lifts a card above its neighbours. */
+.fl-hand__slot {
+  position: relative;
+  flex: 0 1 var(--fl-hand-w);
+  min-width: var(--fl-hand-slice);
+  margin: 0 -8px;
+  transform: translateY(var(--drop, 0)) rotate(var(--tilt, 0deg));
+  transform-origin: 50% 120%;
+  transition: transform 140ms ease;
+}
+
+.fl-hand__slot:last-child {
+  flex-shrink: 0;
+}
+
+.fl-hand__slot:hover,
+.fl-hand__slot:focus-within {
+  z-index: 5;
+  transform: translateY(calc(var(--drop, 0px) - 14px)) rotate(var(--tilt, 0deg));
+}
+
+/* The slot lifts the card, so the card itself does not jump as well. */
+.fl-hand__slot button.fl-card:hover:not([aria-disabled='true']),
+.fl-hand__slot button.fl-card:focus-visible:not([aria-disabled='true']) {
+  transform: none;
+}
+
+.fl-log {
+  flex: none;
+  width: 250px;
+  height: 226px;
+  overflow-y: auto;
+  border-radius: 10px;
+  background: rgba(20, 12, 6, 0.72);
+  border: 1px solid #6b4a2e;
+  padding: 0 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 15px;
+  line-height: 1.3;
+  color: #e8d9b5;
+}
+
+.fl-log__title {
+  position: sticky;
+  top: 0;
+  margin: 0;
+  padding: 10px 0 4px;
+  background: #1d130b;
+  font-family: 'IM Fell English', Georgia, 'Times New Roman', serif;
+  font-weight: 400;
+  font-size: 19px;
+  color: #e6c45a;
+}
+
+.fl-log__line {
+  margin: 0;
+}
+
+.fl-log__line--private {
+  font-style: italic;
+}
+
+.fl-log__player {
+  color: #e6c45a;
+}
+
+.fl-table__prompt:empty,
+.fl-table__overlay:empty {
+  display: none;
+}
+
+/* Zoom */
+.fl-zoom {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(12, 7, 3, 0.78);
+  overflow-y: auto;
+}
+
+.fl-zoom__box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-height: 100%;
+}
+
+.fl-zoom__title {
+  /* The card shows its own title; this heading names the dialog for screen readers. */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.fl-zoom__reason {
+  margin: 0;
+  font-size: 17px;
+  font-style: italic;
+  color: #f3e6c8;
+}
+
+.fl-zoom__actions {
+  display: flex;
+  gap: 12px;
+}
+
+/* Strips (tablets and phones): a bar with a button that opens or closes it. Closed, the other players show
+   as names and counts on one line and the log shows its newest line. */
+.fl-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 4px 12px 4px 4px;
+  border-radius: 12px;
+  border: 1px solid #6b4a2e;
+  background: rgba(20, 12, 6, 0.55);
+}
+
+.fl-strip__head {
+  margin: 0;
+  flex: none;
+  font: inherit;
+}
+
+.fl-strip__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #e6c45a;
+  font-family: 'IM Fell English', Georgia, 'Times New Roman', serif;
+  font-size: 19px;
+  cursor: pointer;
+}
+
+.fl-strip__toggle:hover {
+  background: rgba(243, 230, 200, 0.08);
+}
+
+.fl-strip__chev {
+  transition: transform 140ms ease;
+}
+
+.fl-strip > .fl-opponents,
+.fl-strip > .fl-log {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Open: the content takes its own line under the button. */
+.fl-strip--open > .fl-opponents,
+.fl-strip--open > .fl-log {
+  flex-basis: 100%;
+}
+
+.fl-strip--open {
+  padding-bottom: 10px;
+}
+
+.fl-opponents--compact {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 4px 22px;
+}
+
+.fl-opponents--compact .fl-opponent {
+  gap: 8px;
+  padding: 2px 10px 2px 2px;
+}
+
+.fl-opponents--compact .fl-opponent__badge {
+  width: 34px;
+  height: 34px;
+  font-size: 18px;
+}
+
+.fl-opponents--compact .fl-opponent__name {
+  font-size: 17px;
+}
+
+.fl-opponents--compact .fl-opponent__count {
+  font-size: 14px;
+}
+
+.fl-opponents--compact .fl-opponent__line {
+  gap: 8px;
+}
+
+/* The log in a strip: no frame of its own. Closed, one line. */
+.fl-strip > .fl-log {
+  width: auto;
+  height: auto;
+  max-height: 200px;
+  padding: 0 4px 0 0;
+  border: 0;
+  background: transparent;
+}
+
+.fl-log--collapsed {
+  overflow: hidden;
+  padding: 0;
+}
+
+.fl-log--collapsed .fl-log__line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The phone's log panel, under the header, over the table. Below prompts (40) and the zoom (50). */
+.fl-log-pop {
+  position: fixed;
+  top: 64px;
+  right: 8px;
+  z-index: 38;
+  width: min(380px, calc(100vw - 16px));
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.6);
+  border-radius: 10px;
+}
+
+.fl-log-pop > .fl-log {
+  width: 100%;
+  height: auto;
+  max-height: calc(100vh - 80px);
+  background: #1d130b;
+}
+
+.fl-log-btn[aria-expanded='true'] {
+  border-color: #c9a227;
+  background: #3a2516;
+  color: #e6c45a;
+}
+
+/* Tablets: 768 to 1279 wide. Smaller cards, strips for the other players and the log, the hand on its own
+   row and my Keepers beside the log. */
+.fl-table[data-layout='tablet'] {
+  --fl-basic-big-w: 140px;
+  --fl-charter-w: 88px;
+  --fl-rule-w: 104px;
+  --fl-rule-many-w: 80px;
+  --fl-goal-w: 132px;
+  --fl-goal2-w: 96px;
+  --fl-pile-w: 72px;
+  --fl-hand-w: 120px;
+  padding: 12px 16px 16px;
+  gap: 10px;
+}
+
+.fl-table[data-layout='tablet'] .fl-felt,
+.fl-table[data-layout='phone'] .fl-felt {
+  margin: 0;
+  border-radius: 120px / 60px;
+  padding: 18px 28px;
+  gap: 12px;
+}
+
+.fl-table[data-layout='tablet'] .fl-table__mine,
+.fl-table[data-layout='phone'] .fl-table__mine {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  min-height: 0;
+  gap: 10px 16px;
+}
+
+.fl-table[data-layout='tablet'] .fl-hand,
+.fl-table[data-layout='phone'] .fl-hand {
+  order: -1;
+  flex: 1 1 100%;
+  padding-top: 22px;
+  padding-bottom: 8px;
+}
+
+.fl-table[data-layout='tablet'] .fl-inplay {
+  flex: 0 1 300px;
+  width: auto;
+  align-self: flex-start;
+  padding: 4px 0 0;
+}
+
+.fl-table[data-layout='tablet'] .fl-strip--log {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+
+.fl-table[data-layout='tablet'] .fl-opponents:not(.fl-opponents--compact) {
+  justify-content: flex-start;
+  gap: 8px 24px;
+}
+
+.fl-table[data-layout='tablet'] .fl-felt--crowded {
+  padding: 16px 14px;
+  gap: 8px;
+}
+
+.fl-table[data-layout='tablet'] .fl-opponent__badge,
+.fl-table[data-layout='phone'] .fl-opponent__badge {
+  width: 42px;
+  height: 42px;
+  font-size: 21px;
+}
+
+.fl-table[data-layout='tablet'] .fl-opponent__name,
+.fl-table[data-layout='phone'] .fl-opponent__name {
+  font-size: 18px;
+}
+
+/* Phones: below 768 wide (played in landscape from 640). Smaller cards, a compact header, the other
+   players in a closed strip, the log behind the Log button, and the hand on its own row. */
+.fl-table[data-layout='phone'] {
+  --fl-basic-big-w: 104px;
+  --fl-charter-w: 80px;
+  --fl-rule-w: 80px;
+  --fl-rule-many-w: 70px;
+  --fl-goal-w: 92px;
+  --fl-goal2-w: 72px;
+  --fl-pile-w: 54px;
+  --fl-hand-w: 96px;
+  padding: 8px 10px 12px;
+  gap: 8px;
+}
+
+.fl-table[data-layout='phone'] .fl-table__header {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.fl-table[data-layout='phone'] .fl-table__brand {
+  gap: 8px;
+}
+
+.fl-table[data-layout='phone'] .fl-table__title {
+  font-size: 26px;
+}
+
+.fl-table[data-layout='phone'] .fl-table__room {
+  font-size: 13px;
+  padding: 2px 8px;
+}
+
+.fl-table[data-layout='phone'] .fl-table__tools {
+  gap: 8px;
+}
+
+.fl-table[data-layout='phone'] .fl-opponents:not(.fl-opponents--compact) {
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px 20px;
+}
+
+.fl-table[data-layout='phone'] .fl-felt {
+  border-radius: 28px;
+  padding: 16px 14px;
+  gap: 8px;
+}
+
+.fl-table[data-layout='phone'] .fl-area {
+  padding: 6px 6px 8px;
+  gap: 4px;
+}
+
+.fl-table[data-layout='phone'] .fl-area--start {
+  padding: 8px 16px 10px;
+}
+
+.fl-table[data-layout='phone'] .fl-area__label {
+  font-size: 12px;
+}
+
+.fl-table[data-layout='phone'] .fl-area__cards {
+  gap: 6px;
+}
+
+/* On phones the New Rules show three to a row and a little more than one row, so the felt stays on one
+   line with the Goals and the piles. */
+.fl-table[data-layout='phone'] .fl-area__cards--many {
+  max-width: calc(var(--fl-rule-many-w) * 3 + 14px);
+}
+
+.fl-table[data-layout='phone'] .fl-area__cards--scroll {
+  max-width: calc(var(--fl-rule-many-w) * 3 + 14px + 20px);
+  max-height: calc(var(--fl-rule-many-w) * 1.4 * 1.25 + 20px);
+  padding: 6px 4px 6px 6px;
+}
+
+.fl-table[data-layout='phone'] .fl-felt--crowded {
+  padding: 16px 14px;
+  gap: 6px;
+}
+
+/* The closed strip of other players on phones: smaller badges, names and card counts only. */
+.fl-table[data-layout='phone'] .fl-opponents--compact {
+  gap: 2px 16px;
+}
+
+.fl-table[data-layout='phone'] .fl-opponents--compact .fl-opponent__badge {
+  width: 28px;
+  height: 28px;
+  font-size: 15px;
+}
+
+.fl-table[data-layout='phone'] .fl-opponents--compact .fl-opponent__name {
+  font-size: 15px;
+}
+
+.fl-table[data-layout='phone'] .fl-opponents--compact .fl-opponent__count + .fl-opponent__count {
+  display: none;
+}
+
+.fl-table[data-layout='phone'] .fl-strip__toggle {
+  font-size: 17px;
+  padding: 0 8px 0 6px;
+}
+
+.fl-table[data-layout='phone'] .fl-area__empty {
+  font-size: 13px;
+  padding: 8px;
+}
+
+.fl-table[data-layout='phone'] .fl-piles {
+  gap: 8px;
+}
+
+.fl-table[data-layout='phone'] .fl-status {
+  font-size: 15px;
+  gap: 6px 8px;
+}
+
+.fl-table[data-layout='phone'] .fl-status__who {
+  font-size: 20px;
+}
+
+.fl-table[data-layout='phone'] .fl-pill {
+  padding: 3px 9px;
+}
+
+.fl-table[data-layout='phone'] .fl-inplay {
+  flex: 1 1 100%;
+  width: auto;
+  padding-bottom: 0;
+}
+
+.fl-table[data-layout='phone'] .fl-zoom__box {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.fl-table[data-layout='phone'] .fl-zoom .fl-card--large {
+  --w: min(300px, calc(100vw - 48px), calc((100vh - 40px) / 1.4)) !important;
+}
+
+.fl-table[data-layout='phone'] .fl-zoom .fl-card__rules {
+  --w: min(300px, calc(100vw - 48px)) !important;
+}
+
+/* Turn timer in the header. Scoped to the table: the lobby has its own timer choice. */
+.fl-table .fl-timer {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 1px solid #6b4a2e;
+  background: rgba(58, 37, 22, 0.7);
+  color: #f3e6c8;
+}
+
+.fl-table .fl-timer__label {
+  font-size: 15px;
+  color: #d9c49a;
+}
+
+.fl-table .fl-timer__time {
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  min-width: 3ch;
+}
+
+.fl-table .fl-timer--paused {
+  border-style: dashed;
+}
+
+.fl-table .fl-timer--paused .fl-timer__time {
+  color: #d9c49a;
+}
+
+.fl-table .fl-timer--urgent {
+  border-color: #f08a76;
+}
+
+.fl-table .fl-timer--urgent .fl-timer__time {
+  color: #f08a76;
+}
+
+/* Remove button on an opponent */
+.fl-remove-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid #f08a76;
+  background: #3a2516;
+  color: #f3e6c8;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  align-self: center;
+}
+
+.fl-remove-btn:hover:not(:disabled) {
+  background: #5a2a1c;
+}
+
+.fl-remove-btn:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.fl-opponent__line {
+  flex-wrap: wrap;
+}
+
+/* Waiting banner on the felt's lower rim */
+.fl-waiting-region {
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  transform: translateX(-50%);
+  /* Above the Action overlay (30), so others can see who is choosing; below prompts (40). */
+  z-index: 35;
+  max-width: calc(100% - 24px);
+  pointer-events: none;
+}
+
+.fl-waiting {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 18px;
+  border-radius: 999px;
+  border: 1px solid #c9a227;
+  background: #3a2516;
+  color: #f3e6c8;
+  font-size: 17px;
+  font-style: italic;
+  white-space: nowrap;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+}
+
+.fl-waiting__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e6c45a;
+  box-shadow: 0 0 8px rgba(255, 200, 90, 0.8);
+  animation: fl-waiting-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes fl-waiting-pulse {
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fl-waiting__dot { animation: none; }
+}
+
+/* Prompt dialog: a parchment sheet over the darkened table */
+.fl-prompt {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(12, 7, 3, 0.62);
+  overflow-y: auto;
+}
+
+.fl-prompt__box {
+  width: min(880px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 26px 20px;
+  border-radius: 14px;
+  background: #f3e6c8;
+  color: #2b1d14;
+  border: 2px solid #c9a227;
+  box-shadow: 0 0 0 6px #2a1a10, 0 0 0 7px #8a6a3e, 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+
+.fl-prompt__box:focus {
+  outline: none;
+}
+
+.fl-prompt__box button:focus-visible {
+  outline: 3px solid #2f4f7f;
+  outline-offset: 3px;
+}
+
+.fl-prompt__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.fl-prompt__from {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.fl-prompt__title {
+  margin: 0;
+  font-family: 'IM Fell English', Georgia, 'Times New Roman', serif;
+  font-weight: 400;
+  font-size: 32px;
+  line-height: 1.1;
+}
+
+.fl-prompt__help {
+  margin: 0;
+  font-size: 18px;
+}
+
+.fl-word {
+  font-weight: 700;
+}
+
+.fl-prompt__time {
+  flex: none;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid #8a6a3e;
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fl-prompt__time--urgent {
+  border-color: #b8321f;
+  color: #b8321f;
+}
+
+.fl-prompt__cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+}
+
+.fl-prompt__option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.fl-prompt__pick {
+  position: relative;
+  padding: 4px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  transition: transform 0.12s ease;
+}
+
+.fl-prompt__pick:hover {
+  transform: translateY(-3px);
+}
+
+.fl-prompt__pick--on {
+  box-shadow: 0 0 0 4px #2f4f7f, 0 8px 18px rgba(47, 79, 127, 0.35);
+  transform: translateY(-6px);
+}
+
+/* A card already given stays at full strength (its text keeps its contrast); a dashed ring and the
+   "To <name>" pill under it mark it. */
+.fl-prompt__pick--given {
+  box-shadow: 0 0 0 3px #f3e6c8, 0 0 0 5px #5a3a22;
+  outline: 2px dashed #5a3a22;
+  outline-offset: 7px;
+}
+
+.fl-prompt__mark {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #2f4f7f;
+  color: #f3e6c8;
+  font-size: 19px;
+  font-weight: 700;
+  border: 2px solid #f3e6c8;
+}
+
+.fl-prompt__to {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #2b1d14;
+  color: #f3e6c8;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.fl-prompt__read {
+  min-height: 44px;
+  min-width: 72px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid #8a6a3e;
+  background: transparent;
+  color: #2b1d14;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.fl-prompt__read:hover {
+  background: rgba(43, 29, 20, 0.08);
+}
+
+.fl-prompt__players {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.fl-prompt__targets {
+  padding-top: 10px;
+  border-top: 1px solid #d9c49a;
+}
+
+.fl-prompt__player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  padding: 6px 18px 6px 6px;
+  border-radius: 999px;
+  border: 2px solid #8a6a3e;
+  background: #fbf3df;
+  color: #2b1d14;
+  font: inherit;
+  cursor: pointer;
+}
+
+.fl-prompt__player:hover {
+  background: #fff8e8;
+}
+
+.fl-prompt__player--on {
+  border-color: #2f4f7f;
+  box-shadow: 0 0 0 2px #2f4f7f;
+}
+
+.fl-prompt__player--ready {
+  border-style: dashed;
+}
+
+.fl-prompt__dir {
+  padding: 6px 22px;
+  min-width: 140px;
+  justify-content: center;
+}
+
+.fl-prompt__badge {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #5a3a22;
+  color: #f3e6c8;
+  border: 2px solid #c9a227;
+  font-family: 'IM Fell English', Georgia, 'Times New Roman', serif;
+  font-size: 22px;
+}
+
+.fl-prompt__pname {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.fl-prompt__pmeta {
+  font-size: 15px;
+  color: #5a3a22;
+}
+
+.fl-prompt__foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+}
+
+.fl-prompt__count {
+  font-size: 17px;
+  color: #5a3a22;
+}
+
+.fl-prompt__confirm {
+  min-width: 140px;
+}
+
+.fl-prompt__confirm:disabled {
+  background: #d9c49a;
+  color: #5a3a22;
+  opacity: 1;
+}
+
+/* Prompts and header parts on phones. */
+.fl-table[data-layout='phone'] .fl-prompt {
+  padding: 8px;
+  align-items: flex-start;
+}
+
+.fl-table[data-layout='phone'] .fl-prompt__box {
+  padding: 16px 14px;
+  gap: 12px;
+}
+
+.fl-table[data-layout='phone'] .fl-prompt__title {
+  font-size: 26px;
+}
+
+.fl-table[data-layout='phone'] .fl-prompt__help {
+  font-size: 16px;
+}
+
+.fl-table[data-layout='phone'] .fl-prompt__cards {
+  gap: 10px;
+}
+
+.fl-table[data-layout='phone'] .fl-prompt__foot {
+  position: sticky;
+  bottom: -16px;
+  margin: 0 -14px -16px;
+  padding: 10px 14px;
+  background: #f3e6c8;
+  border-top: 1px solid #d9c49a;
+}
+
+.fl-table[data-layout='phone'] .fl-prompt__confirm {
+  flex: 1;
+}
+
+.fl-table[data-layout='phone'] .fl-timer {
+  padding: 6px 12px;
+}
+
+/* "Paused" stays; only the plain "Timer" word goes to save room. */
+.fl-table[data-layout='phone'] .fl-timer:not(.fl-timer--paused) .fl-timer__label {
+  display: none;
+}
+
+.fl-table[data-layout='phone'] .fl-waiting {
+  font-size: 15px;
+  white-space: normal;
+}
+
+/* Mute toggle in the header */
+.fl-mute {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px 0 10px;
+  border-radius: 999px;
+  border: 1px solid #6b4a2e;
+  background: rgba(20, 12, 6, 0.6);
+  color: #f3e6c8;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.fl-mute:hover {
+  border-color: #c9a227;
+}
+
+.fl-mute[aria-pressed='true'] {
+  border-color: #c9a227;
+  background: #3a2516;
+  color: #e6c45a;
+}
+
+/* Text for screen readers only. */
+.fl-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Action overlay: the played Action large over the darkened table. It never takes input, so it sits below
+   the waiting banner (35), prompts (40), the notice (45) and the zoom (50). */
+.fl-action {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 56px;
+  padding: 16px;
+  background: rgba(12, 7, 3, 0.72);
+}
+
+.fl-action__stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.fl-action__title {
+  margin: 0;
+  font-family: 'IM Fell English', Georgia, 'Times New Roman', serif;
+  font-size: 34px;
+  color: #f3e6c8;
+  text-align: center;
+}
+
+.fl-action__cards {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.fl-action__main {
+  position: relative;
+  z-index: 1;
+}
+
+/* Earlier Actions still resolving peek out behind the newest one. */
+.fl-action__behind {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  margin-left: calc(var(--fl-action-w) / -2 - 40px * var(--i, 1));
+  transform: rotate(calc(-7deg * var(--i, 1)));
+  transform-origin: 50% 100%;
+}
+
+.fl-action .fl-card__rules {
+  display: none;
+}
+
+.fl-action__hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 220px;
+  text-align: center;
+  font-size: 17px;
+  color: #f3e6c8;
+}
+
+.fl-action__hint strong {
+  color: #8fb3e8;
+}
+
+/* While the overlay is up, the waiting banner moves from the felt's rim to the bottom of the screen, so it
+   stays above the overlay without covering the big card. The class is set by the table; :has() covers the
+   moment the overlay fades out. */
+.fl-table--action .fl-waiting-region,
+.fl-table:has(.fl-action) .fl-waiting-region {
+  position: fixed;
+  top: auto;
+  bottom: 20px;
+}
+
+/* Win: the winning Goal and the winner's Keepers in the centre. */
+.fl-rise {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: 16px;
+  background: rgba(12, 7, 3, 0.72);
+}
+
+.fl-rise__title {
+  margin: 0;
+  font-family: 'IM Fell English', Georgia, 'Times New Roman', serif;
+  font-size: 48px;
+  color: #e6c45a;
+  text-shadow: 0 0 18px rgba(255, 190, 80, 0.45);
+}
+
+.fl-rise__cards {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  max-width: min(1100px, 100%);
+}
+
+@media (max-width: 900px) {
+  .fl-action__hint {
+    display: none;
+  }
+}
+
+.fl-table[data-layout='phone'] {
+  --fl-action-w: min(210px, calc((100vh - 90px) / 1.4));
+  --fl-rise-w: 96px;
+  --fl-rise-goal-w: 130px;
+}
+
+.fl-table[data-layout='phone'] .fl-action__title {
+  font-size: 26px;
+}
+
+.fl-table[data-layout='phone'] .fl-rise__title {
+  font-size: 34px;
+}
+
+.fl-table[data-layout='phone'] .fl-mute {
+  padding: 0 10px;
+}
+
+.fl-table[data-layout='phone'] .fl-mute__label {
+  display: none;
+}
+
+/* Leave, in the header beside Mute. */
+.fl-leave {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid #6b4a2e;
+  background: rgba(20, 12, 6, 0.6);
+  color: #f3e6c8;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.fl-leave:hover {
+  border-color: #c9a227;
+}
+
+/* Leave, inside a prompt: the prompt covers the header, and a turn player's own prompt may have no deadline. */
+.fl-prompt__leave {
+  margin-right: auto;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid #5a3a22;
+  background: transparent;
+  color: #2b1d14;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.fl-prompt__leave:hover {
+  background: rgba(90, 58, 34, 0.12);
+}

@@ -119,9 +119,20 @@ export interface PlayerView {
   discard: CardId[];
   staging: CardId[] | null;     // only for turn.player, else null
   /** deadline is null while paused; pausedRemainingMs is the frozen time left then (null when not paused). */
-  turn: { player: PlayerId; plays: number; playLimit: number | 'all'; drawCount: number; deadline: number | null; pausedRemainingMs: number | null };
+  turn: { player: PlayerId; plays: number; playLimit: number | 'all'; drawCount: number; deadline: number | null; pausedRemainingMs: number | null; phase: TurnState['phase']; usedOnce: TurnState['usedOnce'] };
+  /** Actions being resolved, public (a played Action is face up). The last one is the newest. */
+  resolving: CardId[];
+  /** Active Hand limit and Keeper limit, null when no such rule is in play. */
+  limits: { hand: number | null; keeper: number | null };
+  /** What the viewer may do now, from legalMoves. Empty or false for a non-turn player or while a prompt is open. */
+  hints: { playable: CardId[]; canEndTurn: boolean; mustPlayRandom: boolean; usable: Array<'barter' | 'wandering-bard' | 'fortune-teller'> };
   myPrompts: PromptView[];
   waitingOn: PlayerId[];
+  /**
+   * The earliest deadline among all open prompts of all players (ms epoch), so any player can claim a passed
+   * one; null when no open prompt has a deadline (no prompt, or the turn timer is off).
+   */
+  waitingDeadline: number | null;
   winner: PlayerId | null;
   ended: GameState['ended'];
   version: number;

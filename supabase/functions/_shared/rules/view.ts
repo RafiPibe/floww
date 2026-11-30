@@ -1,7 +1,7 @@
 // What one player may see (spec 8.2): the player view, legal moves, and the logs.
 import type { GameState, LogEntry, Move, PlayerId, PlayerView } from './types.ts';
 import { getPlayer } from './zones.ts';
-import { drawCount, playLimit } from './numbers.ts';
+import { drawCount, handLimit, keeperLimit, playLimit } from './numbers.ts';
 import { randomAnswer } from './prompts.ts';
 import { checkMove } from './engine.ts';
 
@@ -9,12 +9,22 @@ function copy<T>(x: T): T { return JSON.parse(JSON.stringify(x)) as T; }
 
 /**
  * The view for player p. Other hands are counts only, the deck is a count only, and `staging` is shown only to
- * `turn.player`. `myPrompts` are p's open prompts without their resume handler and data; `waitingOn` lists every player with an open prompt (seat order).
+ * `turn.player`. `myPrompts` are p's open prompts without their resume handler and data; `waitingOn` lists every player with an open prompt (seat order), and
+ * `waitingDeadline` is the earliest deadline among all open prompts (null when none has one).
  * JSON-only. Throws for an unknown player.
  */
 export function toPlayerView(s: GameState, p: PlayerId): PlayerView {
   const me = getPlayer(s, p);
   const waiting = new Set(s.pending.map(pr => pr.player));
+  const deadlines = s.pending.flatMap(pr => (pr.deadline === null ? [] : [pr.deadline]));
+  // Hints come from legalMoves. With any prompt open, legalMoves gives answers only, so hints stay empty then.
+  const moves = s.pending.length > 0 ? [] : legalMoves(s, p);
+  const hints: PlayerView['hints'] = {
+    playable: moves.flatMap(m => (m.type === 'play' ? [m.card] : [])),
+    canEndTurn: moves.some(m => m.type === 'end-turn'),
+    mustPlayRandom: moves.some(m => m.type === 'play-random'),
+    usable: moves.flatMap(m => (m.type === 'use' ? [m.rule] : [])),
+  };
   return {
     me: p,
     hand: [...me.hand],
@@ -31,12 +41,18 @@ export function toPlayerView(s: GameState, p: PlayerId): PlayerView {
       drawCount: drawCount(s, s.turn.player),
       deadline: s.turn.deadline,
       pausedRemainingMs: s.turn.pausedRemainingMs,
+      phase: s.turn.phase,
+      usedOnce: [...s.turn.usedOnce],
     },
+    resolving: [...s.resolving],
+    limits: { hand: handLimit(s), keeper: keeperLimit(s) },
+    hints,
     myPrompts: s.pending.filter(pr => pr.player === p).map(pr => ({
       id: pr.id, kind: pr.kind, options: [...pr.options], min: pr.min, max: pr.max,
       targets: pr.targets ? [...pr.targets] : null, deadline: pr.deadline,
     })),
     waitingOn: s.players.filter(x => waiting.has(x.id)).map(x => x.id),
+    waitingDeadline: deadlines.length > 0 ? Math.min(...deadlines) : null,
     winner: s.winner,
     ended: s.ended,
     version: s.version,

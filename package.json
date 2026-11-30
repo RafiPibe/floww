@@ -2,17 +2,43 @@
   "name": "floww",
   "version": "1.0.0",
   "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:check": "VITE_SUPABASE_URL=https://qwkosdxnppljktjxxpfl.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_W2vGXzb33zrbITWtevgaQw_RRhh1Vil vite build",
+    "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
-    "smoke": "node tests/smoke/smoke.mjs"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tests && tsc --noEmit -p tsconfig.web.json",
+    "smoke": "node tests/smoke/smoke.mjs",
+    "layout": "playwright test -c tests/layout/playwright.config.ts",
+    "e2e": "playwright test -c playwright.config.ts"
   },
   "devDependencies": {
-    "@supabase/supabase-js": "^2.119.2",
+    "@playwright/test": "^1.63.0",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.13",
     "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
     "fast-check": "^4.11.0",
+    "jsdom": "^31.0.1",
     "typescript": "^7.0.2",
+    "vite": "^8.4.0",
     "vitest": "^5.1.2"
   },
   "private": true,
-  "type": "module"
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
+    "framer-motion": "^14.14.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7",
+    "zustand": "^5.1.0"
+  }
 }

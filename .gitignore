@@ -1,5 +1,10 @@
 node_modules
 dist
-.env*
+.env
+.env.*
+!.env.example
 .superpowers/
 supabase/.temp/
+dist-fixtures
+test-results
+playwright-report

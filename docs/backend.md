@@ -120,6 +120,12 @@ Clients never write tables. They read four tables through RLS, as the `authentic
 - `game_log` (`id, game_id, seq, for_user, text, created_at`; public rows have `for_user` null, private rows
   are visible only to that user)
 
+The `view` JSON is the engine's `PlayerView` (`supabase/functions/_shared/rules/types.ts`). Timer fields:
+`turn.deadline` (epoch ms, null while paused or with no timer), `turn.pausedRemainingMs` (the frozen time left
+while paused), `myPrompts[].deadline` (my own prompts), and `waitingDeadline`: the earliest deadline among
+all open prompts of all players, null when none has one. Every member sees `waitingDeadline`, so any client
+can call `claim-timeout` when an off-turn prompt's owner is gone.
+
 `games` has RLS on and no policies, so clients cannot read it. It holds the full state including the
 deck and every hand. The advisor reports this as an INFO item and it is intended.
 

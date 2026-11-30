@@ -1,0 +1,105 @@
+// The other players: a round badge with their initial, their name, how many cards they hold, and chips for
+// the Keepers and Creepers in front of them. A player who has sent no heartbeat for more than 10 minutes
+// during a game gets a Remove button; the server checks the time again before it removes anyone.
+import { useMemo } from 'react';
+import { Card } from '../cards/Card.tsx';
+import { useSession } from '../state/session.ts';
+import type { PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
+import { useServerTime } from './clock.ts';
+import { Movable } from './motion.tsx';
+import type { OpenZoom } from './types.ts';
+
+/** A player silent for longer than this may be removed (design 8.5). */
+export const REMOVE_AFTER_MS = 10 * 60 * 1000;
+
+/**
+ * The ids of the other players I may offer to remove now: the game is running, the player is still in it, and
+ * their room row's last heartbeat is more than 10 minutes old by the server's clock.
+ */
+export function useRemovable(view: PlayerView | null): Set<string> {
+  const players = useSession((s) => s.players);
+  const running = useSession((s) => s.room?.status === 'playing') && view !== null && !view.ended;
+  const ids = useServerTime((now) => {
+    if (!running || !view) return '';
+    return view.players
+      .filter((p) => p.id !== view.me && !p.removed)
+      .filter((p) => {
+        const row = players.find((r) => r.userId === p.id);
+        return row !== undefined && now - row.lastSeen > REMOVE_AFTER_MS;
+      })
+      .map((p) => p.id)
+      .join(',');
+  });
+  return useMemo(() => new Set(ids ? ids.split(',') : []), [ids]);
+}
+
+export interface OpponentsProps {
+  view: PlayerView;
+  online: Set<string>;
+  wheel: boolean;
+  onZoom: OpenZoom;
+  /** Players who may be removed now. */
+  removable?: Set<string>;
+  /** Players whose removal is being sent. */
+  removing?: Set<string>;
+  onRemove?: (id: string) => void;
+  /** Names and counts only, without the chips: the collapsed strip on tablets and phones. */
+  compact?: boolean;
+  id?: string;
+}
+
+export function Opponents({ view, online, wheel, onZoom, removable, removing, onRemove, compact = false, id }: OpponentsProps) {
+  const others = view.players.filter((p) => p.id !== view.me);
+  return (
+    <section id={id} className={['fl-opponents', compact && 'fl-opponents--compact'].filter(Boolean).join(' ')} aria-label="Other players" data-count={others.length}>
+      {others.map((p) => {
+        const theirTurn = view.turn.player === p.id && !view.ended;
+        const count = `${p.handCount} ${p.handCount === 1 ? 'card' : 'cards'}`;
+        const state = p.removed ? 'left the game' : theirTurn ? 'their turn' : online.has(p.id) ? null : 'away';
+        const label = [p.name, count, state].filter(Boolean).join(', ');
+        return (
+          <div
+            key={p.id}
+            role="group"
+            aria-label={label}
+            className={['fl-opponent', theirTurn && 'fl-opponent--turn', p.removed && 'fl-opponent--removed'].filter(Boolean).join(' ')}
+          >
+            {/* The badge is where cards from this player's hidden hand fly in from. */}
+            <span className="fl-opponent__badge" aria-hidden="true" data-anchor={`player:${p.id}`}>
+              {p.name.trim().charAt(0).toUpperCase() || '?'}
+            </span>
+            <div className="fl-opponent__info">
+              <div className="fl-opponent__line">
+                <span className="fl-opponent__name">{p.name}</span>
+                <span className="fl-opponent__count">{count}</span>
+                {compact && p.inPlay.length > 0 && <span className="fl-opponent__count">{p.inPlay.length} in play</span>}
+                {state && <span className="fl-opponent__state">{state === 'their turn' ? 'Playing' : state === 'away' ? 'Away' : 'Left'}</span>}
+                {onRemove && removable?.has(p.id) && (
+                  <button
+                    type="button"
+                    className="fl-remove-btn"
+                    aria-label={`Remove ${p.name} from the game`}
+                    title={`${p.name} has been gone for more than 10 minutes`}
+                    disabled={removing?.has(p.id)}
+                    onClick={() => onRemove(p.id)}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+              {!compact && (
+                <div className="fl-chips">
+                  {p.inPlay.map((id) => (
+                    <Movable key={id} id={id}>
+                      <Card id={id} size="chip" wheel={wheel} onActivate={() => onZoom(id, 'table')} />
+                    </Movable>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
+}

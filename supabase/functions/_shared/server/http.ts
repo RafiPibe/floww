@@ -7,7 +7,7 @@ import type { RngState } from '../rules/index.ts';
 import { CODE_ALPHABET } from './codes.ts';
 import {
   BAD_REQUEST, CORS_HEADERS, METHOD_NOT_ALLOWED, SERVER_ERROR, UNAUTHORIZED, authFailure, bearerToken, defaultSecret,
-  randomLetters, replyFor,
+  randomLetters, replyFor, responseInit,
 } from './httpCore.ts';
 import type { Reply } from './httpCore.ts';
 import { PostgresStore } from './postgresStore.ts';
@@ -29,8 +29,7 @@ function adminClient(): SupabaseClient {
 }
 
 function respond(r: Reply): Response {
-  const headers = { ...CORS_HEADERS, 'Content-Type': 'application/json' };
-  return new Response(JSON.stringify(r.body), { status: r.status, headers });
+  return new Response(JSON.stringify(r.body), responseInit(r));
 }
 
 const randomBytes = (count: number): Uint8Array => crypto.getRandomValues(new Uint8Array(count));
