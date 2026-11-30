@@ -184,7 +184,7 @@ test('three players play a game against the live backend', async ({ browser }, i
     });
 
     await test.step('Ana starts with the turn timer off', async () => {
-      await ana.page.getByRole('radio', { name: 'Off' }).check();
+      await ana.page.getByRole('radiogroup', { name: 'Turn timer' }).getByRole('radio', { name: 'Off' }).check();
       await ana.page.getByRole('button', { name: 'Start', exact: true }).click();
       for (const p of players) await expect(liveTable(p.page)).toBeVisible({ timeout: 30_000 });
     });
