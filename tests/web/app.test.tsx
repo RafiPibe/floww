@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../src/App.tsx';
 import { typeColor, typeLabel } from '../../src/theme.ts';
@@ -14,6 +15,22 @@ describe('App routes', () => {
       </MemoryRouter>,
     );
     expect(screen.getByTestId('home')).toBeInTheDocument();
+  });
+
+  it('opens How to play from Home and gives the focus back when it closes', async () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+    const button = screen.getByRole('button', { name: 'How to play' });
+    await user.click(button);
+    const dialog = screen.getByRole('dialog', { name: 'How to play' });
+    expect(within(dialog).getByRole('progressbar', { name: 'Guide progress' })).toHaveAttribute('aria-valuenow', '1');
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(button).toHaveFocus();
   });
 
   it('renders the room page at /r/ABCDE with the room code', async () => {

@@ -1,10 +1,11 @@
 // The front door: a name, then either a new room or a room code.
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { callFunction, errorMessage } from '../lib/api.ts';
 import { findCurrentRoom } from '../lib/realtime.ts';
 import { supabaseConfigError } from '../lib/supabase.ts';
 import { CODE_LENGTH, CandleMark, ErrorLine, NameField, NAME_MAX, cleanCode, useRememberedName } from './shared.tsx';
+import { HowToPlay } from '../table/HowToPlay.tsx';
 import './screens.css';
 
 export function Home() {
@@ -15,6 +16,9 @@ export function Home() {
   const [busy, setBusy] = useState(false);
   const [current, setCurrent] = useState<string | null>(null);
   const codeId = useId();
+  // The How to play guide; the focus goes back to its button when it closes.
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -96,6 +100,17 @@ export function Home() {
         </form>
         <ErrorLine text={error} />
       </div>
+      <button ref={helpButton} type="button" className="fl-link fl-link-pill fl-home-help" onClick={() => setHelpOpen(true)}>
+        How to play
+      </button>
+      {helpOpen && (
+        <HowToPlay
+          onClose={() => {
+            setHelpOpen(false);
+            helpButton.current?.focus();
+          }}
+        />
+      )}
       {current && (
         <Link className="fl-link fl-link-pill" to={`/r/${current}`}>
           Back to your room {current}

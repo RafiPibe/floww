@@ -8,6 +8,8 @@
 //   log=open              the log strip or the phone's log panel open
 //   others=closed|open    the other players' strip closed or open
 //   waiting               Ben's turn, waiting for Ben and Cara to choose (the waiting banner)
+//   end                   my turn with no plays left: the end-of-turn countdown
+//   help=<n>              the How to play guide open at step n
 //   action                Ben's Pillage resolving: the Action overlay with the Goal and the Keepers beside it
 import type { Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -71,6 +73,8 @@ function renderScreen(root: Root, screen: string) {
     </MemoryRouter>,
   );
   setTimeout(() => {
+    // Home with the How to play guide open.
+    if (new URLSearchParams(location.search).has('help')) click('.fl-home-help');
     document.body.dataset.fixtureReady = 'true';
   }, 100);
 }
@@ -85,6 +89,8 @@ export function renderFixture(root: Root) {
   const prompt = promptFor(q.get('prompt'));
   if (q.has('waiting')) view = { ...view, turn: { ...view.turn, player: 'ben' }, waitingOn: ['ben', 'cara'], hints: NO_HINTS };
   if (prompt) view = { ...view, myPrompts: [prompt], hints: NO_HINTS, resolving: prompt.kind === 'assign-cards' ? ['a-feast-for-all'] : ['a-pillage'] };
+  // My turn with nothing left to play: the "End of your turn" countdown.
+  if (q.has('end')) view = { ...view, hints: { playable: [], canEndTurn: true, mustPlayRandom: false, usable: [] }, turn: { ...view.turn, plays: 1 } };
   // An Action in play with no prompt for me: the Action overlay with the Goal and Keepers beside it.
   if (q.has('action')) view = { ...view, turn: { ...view.turn, player: 'ben' }, resolving: ['a-pillage'], waitingOn: ['ben'], hints: NO_HINTS };
 
@@ -111,6 +117,14 @@ export function renderFixture(root: Root) {
     if (q.get('others') === 'closed' || q.get('others') === 'open') {
       const toggle = [...document.querySelectorAll<HTMLButtonElement>('.fl-strip--others .fl-strip__toggle')][0];
       if (toggle && (toggle.getAttribute('aria-expanded') === 'true') !== (q.get('others') === 'open')) toggle.click();
+    }
+    // The How to play guide, open at step n (1 by default).
+    if (q.has('help')) {
+      click('.fl-help-btn');
+      const step = Number(q.get('help')) || 1;
+      setTimeout(() => {
+        for (let i = 1; i < step; i++) click('.fl-howto__arrow[aria-label="Next step"]');
+      }, 30);
     }
     if (q.get('log') === 'open') {
       click('.fl-log-btn');

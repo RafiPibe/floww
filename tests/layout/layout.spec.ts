@@ -29,6 +29,7 @@ const CASES: Case[] = [
   { name: 'six', query: 'view=six' },
   { name: 'eight', query: 'view=eight' },
   { name: 'action', query: 'view=eight&action', root: '.fl-action' },
+  { name: 'howto', query: 'view=mid&help=8', root: '.fl-howto__box' },
   { name: 'big-closed', query: 'view=big&others=closed', sizes: ['tablet', 'phone'] },
   { name: 'big-log', query: 'view=big&log=open', sizes: ['tablet'] },
   { name: 'big-log-panel', query: 'view=big&log=open', root: '.fl-log-pop', sizes: ['phone'] },
@@ -40,6 +41,7 @@ const CASES: Case[] = [
   { name: 'zoom-keeper', query: 'view=mid&zoom=k-lute', root: '.fl-zoom__box' },
   { name: 'zoom-rule', query: 'view=big&zoom=r-lean-winter', root: '.fl-zoom__box' },
   { name: 'home', query: 'screen=home' },
+  { name: 'home-howto', query: 'screen=home&help', root: '.fl-howto__box' },
   { name: 'lobby', query: 'screen=lobby' },
   { name: 'end', query: 'screen=end' },
 ];

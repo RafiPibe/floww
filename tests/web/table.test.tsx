@@ -26,6 +26,7 @@ vi.mock('../../src/lib/realtime.ts', () => ({
 import { readFileSync } from 'node:fs';
 import { AUTO_RANDOM_MS, BUSY_TIMEOUT_MS, Table } from '../../src/screens/Table.tsx';
 import { MAX_HELD, seatPlayers } from '../../src/table/Opponents.tsx';
+import { STEPS } from '../../src/table/HowToPlay.tsx';
 import { scatter } from '../../src/table/Felt.tsx';
 import { sessionStore } from '../../src/state/session.ts';
 import type { PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
@@ -113,6 +114,42 @@ describe('Opponents', () => {
         expect(held).toHaveAttribute('aria-hidden', 'true');
       }
     }
+  });
+});
+
+describe('How to play', () => {
+  it('opens from the header, steps with the arrows and keys, shows progress, and Escape returns the focus', async () => {
+    seed(midView());
+    render(<Table />);
+    const user = userEvent.setup();
+    const button = screen.getByRole('button', { name: 'How to play' });
+    await user.click(button);
+    const dialog = screen.getByRole('dialog', { name: 'How to play' });
+    const bar = within(dialog).getByRole('progressbar', { name: 'Guide progress' });
+    expect(bar).toHaveAttribute('aria-valuenow', '1');
+    expect(within(dialog).getByRole('heading', { level: 3 })).toHaveTextContent(STEPS[0]!.title);
+    expect(within(dialog).getByRole('button', { name: 'Previous step' })).toBeDisabled();
+    expect(within(dialog).getByRole('img', { name: STEPS[0]!.alt })).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Next step' }));
+    expect(bar).toHaveAttribute('aria-valuenow', '2');
+    expect(within(dialog).getByRole('heading', { level: 3 })).toHaveTextContent(STEPS[1]!.title);
+    await user.keyboard('{ArrowLeft}');
+    expect(bar).toHaveAttribute('aria-valuenow', '1');
+    for (let i = 1; i < STEPS.length; i++) await user.keyboard('{ArrowRight}');
+    expect(bar).toHaveAttribute('aria-valuetext', `Step ${STEPS.length} of ${STEPS.length}`);
+    expect(within(dialog).queryByRole('button', { name: 'Next step' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Done' })).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'How to play' })).toBeNull();
+    expect(button).toHaveFocus();
+  });
+
+  it('has a picture for every step', () => {
+    seed(midView());
+    render(<Table />);
+    for (const s of STEPS) expect(import.meta.glob('../../src/howto/*.jpg')[`../../src/howto/${s.image}.jpg`], s.image).toBeDefined();
   });
 });
 

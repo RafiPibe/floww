@@ -23,6 +23,7 @@ import { GameLog } from '../table/GameLog.tsx';
 import { Hand } from '../table/Hand.tsx';
 import { InPlay } from '../table/InPlay.tsx';
 import { MuteButton } from '../table/MuteButton.tsx';
+import { HowToPlay, HowToPlayButton } from '../table/HowToPlay.tsx';
 import { isLiveStep } from '../table/liveStep.ts';
 import { arrivals, loadMotionFeatures, TableMotionProvider, usePrefersReducedMotion, type Origin } from '../table/motion.tsx';
 import { Opponents, useRemovable } from '../table/Opponents.tsx';
@@ -350,6 +351,20 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
     if (el && el.isConnected) el.focus();
   }, []);
 
+  // The How to play guide; the focus goes back to its button when it closes.
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpOpener = useRef<HTMLElement | null>(null);
+  const openHelp = useCallback(() => {
+    helpOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setHelpOpen(true);
+  }, []);
+  const closeHelp = useCallback(() => {
+    setHelpOpen(false);
+    const el = helpOpener.current;
+    helpOpener.current = null;
+    if (el && el.isConnected) el.focus();
+  }, []);
+
   // The whole discard pile, opened from the pile; the focus goes back to what opened it.
   const [discardOpen, setDiscardOpen] = useState(false);
   const discardOpener = useRef<HTMLElement | null>(null);
@@ -453,6 +468,7 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
         </div>
         <div className="fl-table__tools" data-slot="timer">
           <Timer view={view} />
+          <HowToPlayButton onOpen={openHelp} />
           <MuteButton />
           {layout === 'phone' && (
             <button
@@ -586,6 +602,7 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
           onClose={closeZoom}
         />
       )}
+      {helpOpen && <HowToPlay onClose={closeHelp} />}
       {discardOpen && <DiscardView cards={view.discard} wheel={wheel} onClose={closeDiscard} />}
       {leaving && (
         <ConfirmDialog
