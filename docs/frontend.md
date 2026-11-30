@@ -37,6 +37,8 @@ The site is hosted on Vercel, on the free plan.
 
 Site: (added after the first deploy)
 
+Vercel project: `floww` (id `prj_tUCzz3WNBrD0kO7m00eUw5ikPs7X`) in the `rafipibes-projects` scope. Both VITE_ variables are set for Production, Preview and Development.
+
 ## Hand-drawn art
 
 Each card is drawn in code by default. A hand-drawn picture replaces the code drawing for one card, with no
