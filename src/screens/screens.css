@@ -726,3 +726,17 @@
   55%, 85% { transform: rotate(-90deg); }
   100% { transform: rotate(0deg); }
 }
+
+/* How to play on Home: a pill button under the panel. */
+.fl-home-help {
+  margin-top: 4px;
+  font: inherit;
+  font-size: 18px;
+  color: var(--fl-parchment, #f3e6c8);
+  cursor: pointer;
+}
+
+.fl-home-help:focus-visible {
+  outline: 3px solid var(--fl-gold-focus, #ffe08a);
+  outline-offset: 3px;
+}
