@@ -3,7 +3,7 @@
 // and every sound before that is skipped. The mute setting is kept in localStorage.
 import { useSyncExternalStore } from 'react';
 
-export type SoundName = 'draw' | 'play' | 'action' | 'win' | 'turn';
+export type SoundName = 'draw' | 'play' | 'action' | 'win' | 'turn' | 'hover' | 'click';
 
 /** One tone: frequency in Hz, start offset and length in seconds, and the oscillator shape. */
 export interface Note {
@@ -11,6 +11,8 @@ export interface Note {
   at: number;
   len: number;
   wave?: OscillatorType;
+  /** Loudness as a share of the normal peak; the hover and click sounds are quieter than the rest. */
+  vol?: number;
 }
 
 /** Each sound starts on its own note, so a test can tell them apart by the first frequency. */
@@ -43,7 +45,25 @@ export const SOUNDS: Record<SoundName, Note[]> = {
     { f: 440, at: 0, len: 0.12, wave: 'triangle' },
     { f: 660, at: 0.11, len: 0.18, wave: 'triangle' },
   ],
+  // A faint tick as the pointer passes over a card.
+  hover: [{ f: 2093, at: 0, len: 0.03, vol: 0.35 }],
+  // A soft tap when a card is clicked.
+  click: [
+    { f: 1318, at: 0, len: 0.045, wave: 'triangle', vol: 0.6 },
+    { f: 988, at: 0.03, len: 0.05, wave: 'triangle', vol: 0.45 },
+  ],
 };
+
+/** Hover ticks closer together than this are skipped, so sweeping across the hand does not rattle. */
+export const HOVER_GAP_MS = 70;
+let lastHover = -Infinity;
+
+/** The hover tick, at most once every HOVER_GAP_MS. */
+export function playHover(now: number = performance.now()): void {
+  if (now - lastHover < HOVER_GAP_MS) return;
+  lastHover = now;
+  play('hover');
+}
 
 export const MUTE_KEY = 'floww.muted';
 
@@ -139,7 +159,7 @@ export function play(name: SoundName): void {
       osc.frequency.setValueAtTime(n.f, t);
       const gain = c.createGain();
       gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.exponentialRampToValueAtTime(PEAK, t + 0.012);
+      gain.gain.exponentialRampToValueAtTime(PEAK * (n.vol ?? 1), t + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + n.len);
       osc.connect(gain).connect(c.destination);
       osc.start(t);
@@ -154,6 +174,7 @@ export function play(name: SoundName): void {
 export function resetSoundForTests(): void {
   ctx = null;
   unlocked = false;
+  lastHover = -Infinity;
   muted = readMuted();
   for (const l of listeners) l();
 }

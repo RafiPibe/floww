@@ -28,6 +28,8 @@ import { Table } from '../../src/screens/Table.tsx';
 import { sessionStore } from '../../src/state/session.ts';
 import { ACTION_HOLD_MS, nextShown } from '../../src/table/ActionOverlay.tsx';
 import { isLiveStep, MAX_LIVE_STEP } from '../../src/table/liveStep.ts';
+import { TURN_BANNER_MS, turnBannerFor } from '../../src/table/TurnBanner.tsx';
+import { Card } from '../../src/cards/Card.tsx';
 import { cardMotion, overlayMotion } from '../../src/table/motion.tsx';
 import * as sound from '../../src/sound/sound.ts';
 import type { PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
@@ -381,7 +383,66 @@ describe('Win sequence', () => {
   });
 });
 
+describe('Turn banner', () => {
+  it('names the new turn player on a live turn change, says "Your turn!" for me, and shows who goes first', () => {
+    const theirs = bensTurn();
+    const mine = midView({ version: theirs.version + 1 });
+    expect(turnBannerFor(theirs, mine)?.text).toBe('Your turn!');
+    expect(turnBannerFor(mine, { ...theirs, version: mine.version + 1 })?.text).toBe("Ben's turn!");
+    // The start of a game: version 0, from no view or from the last game's view (a rematch).
+    expect(turnBannerFor(null, { ...theirs, version: 0 })?.text).toBe("Ben's turn!");
+    expect(turnBannerFor(mine, { ...theirs, version: 0 })?.text).toBe("Ben's turn!");
+  });
+
+  it('shows nothing for the same player, a jump in versions, a reload mid-game or an ended game', () => {
+    const mine = midView();
+    expect(turnBannerFor(mine, { ...mine, version: mine.version + 1 })).toBeNull();
+    expect(turnBannerFor(mine, bensTurn({ version: mine.version + MAX_LIVE_STEP + 1 }))).toBeNull();
+    expect(turnBannerFor(null, mine)).toBeNull();
+    expect(turnBannerFor(mine, bensTurn({ version: mine.version + 1, ended: 'win', winner: 'b' }))).toBeNull();
+  });
+
+  it('appears on the table when the turn passes and goes after a moment', async () => {
+    vi.useFakeTimers();
+    try {
+      const mine = midView();
+      seed(mine);
+      render(<Table />);
+      expect(screen.queryByTestId('turn-banner')).toBeNull();
+      update(bensTurn({ version: mine.version + 1 }));
+      expect(screen.getByTestId('turn-banner')).toHaveTextContent("Ben's turn!");
+      await act(async () => {
+        vi.advanceTimersByTime(TURN_BANNER_MS + 1000);
+      });
+      expect(screen.queryByTestId('turn-banner')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('Sound', () => {
+  it('plays a tap when a card is clicked, and a tick when the mouse moves over it, at most once per gap', async () => {
+    sound.unlockAudio();
+    render(<Card id="k-bread" size="hand" onActivate={() => {}} />);
+    const card = screen.getByRole('button', { name: /Bread/ });
+    await userEvent.click(card);
+    expect(played('click')).toBe(true);
+    FakeAudioContext.instances = [];
+    sound.resetSoundForTests();
+    sound.unlockAudio();
+    fireEvent.pointerEnter(card, { pointerType: 'mouse' });
+    fireEvent.pointerEnter(card, { pointerType: 'mouse' });
+    expect(firstNotes().filter((f) => f === sound.SOUNDS.hover[0]!.f)).toHaveLength(1);
+    // Touch: no hover tick.
+    FakeAudioContext.instances = [];
+    sound.resetSoundForTests();
+    sound.unlockAudio();
+    fireEvent.pointerEnter(card, { pointerType: 'touch' });
+    expect(played('hover')).toBe(false);
+  });
+
+
   it('stays silent before the first user gesture, then plays soft generated tones', () => {
     sound.installAudioUnlock();
     sound.play('turn');

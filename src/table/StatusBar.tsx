@@ -10,6 +10,27 @@ const USE_LABEL: Record<Usable, string> = {
   'fortune-teller': 'Use Fortune Teller',
 };
 
+/**
+ * True when my turn can only end: nothing left to play or choose. End turn then leaves the turn bar for a big
+ * button in the middle of the table (EndTurnReady), so the player sees the turn is done.
+ */
+export function endTurnReady(view: PlayerView): boolean {
+  return view.turn.player === view.me && !view.ended && view.hints.canEndTurn && !view.hints.mustPlayRandom;
+}
+
+/** The big End turn button over the bottom of the table, shown while endTurnReady holds. */
+export function EndTurnReady({ view, busy, onMove }: { view: PlayerView; busy: boolean; onMove: (m: Move) => void }) {
+  if (!endTurnReady(view)) return null;
+  return (
+    <div className="fl-end-ready">
+      <span className="fl-end-ready__note">No plays left</span>
+      <button type="button" className="fl-turn-btn fl-turn-btn--end fl-turn-btn--ready" disabled={busy} onClick={() => onMove({ type: 'end-turn' })}>
+        End turn
+      </button>
+    </div>
+  );
+}
+
 export function StatusBar({ view, busy, onMove }: { view: PlayerView; busy: boolean; onMove: (m: Move) => void }) {
   const mine = view.turn.player === view.me;
   const who = view.players.find((p) => p.id === view.turn.player)?.name ?? 'Someone';
@@ -34,7 +55,7 @@ export function StatusBar({ view, busy, onMove }: { view: PlayerView; busy: bool
           {USE_LABEL[rule]}
         </button>
       ))}
-      {mine && !view.ended && (
+      {mine && !view.ended && !endTurnReady(view) && (
         <button
           type="button"
           className="fl-turn-btn fl-turn-btn--end"

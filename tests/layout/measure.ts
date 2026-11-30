@@ -8,7 +8,8 @@
 //   small-button a visible button less than 44 px tall
 //   page-wide    the page is wider than the window (sideways scrolling of the whole page)
 // Text that is meant to be covered is left out: cards fanned in my hand (each covers the one before), the
-// cards peeking out under the top of the discard pile, and
+// cards peeking out under the top of the discard pile, the turn banner (it shows for a moment over the
+// table and never takes input), and
 // everything under an open dialog when the check is limited to that dialog with `root`.
 import type { Page } from '@playwright/test';
 
@@ -87,7 +88,7 @@ function measure(opts: Required<Pick<LayoutOptions, 'tolerance' | 'minButton'>> 
     const el = n.parentElement;
     if (!el || hidden(el)) continue;
     // The cards under the discard pile's top card are decoration, covered on purpose.
-    if (el.closest('.fl-pile__under')) continue;
+    if (el.closest('.fl-pile__under, .fl-turn-banner')) continue;
     const range = document.createRange();
     range.selectNodeContents(n);
     // A text box from the browser spans the font's whole ascent and descent, which is taller than the line
@@ -144,7 +145,7 @@ function measure(opts: Required<Pick<LayoutOptions, 'tolerance' | 'minButton'>> 
     // A card or chip counts as one piece: its own parts may sit over each other.
     const c = card(el);
     if (c && c.contains(top)) continue;
-    if (top.closest('.fl-sr-only')) continue;
+    if (top.closest('.fl-sr-only, .fl-turn-banner')) continue;
     issues.push({ kind: 'covered', a: describe(el), b: describe(top) });
   }
   probe.remove();

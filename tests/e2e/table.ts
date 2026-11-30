@@ -20,7 +20,7 @@ function snapInPage(): Snap {
           ? 'home'
           : 'other';
   const turnButton = (text: string) =>
-    [...document.querySelectorAll<HTMLButtonElement>('.fl-status button')].find((b) => (b.textContent ?? '').trim() === text);
+    [...document.querySelectorAll<HTMLButtonElement>('.fl-status button, .fl-end-ready button')].find((b) => (b.textContent ?? '').trim() === text);
   const enabled = (b: HTMLButtonElement | undefined) => b !== undefined && !b.disabled;
   const prompt = q('[data-testid="prompt"]');
   return {

@@ -1,7 +1,7 @@
 // The other players: a round badge with their initial, their name, how many cards they hold, and chips for
 // the Keepers and Creepers in front of them. A player who has sent no heartbeat for more than 10 minutes
 // during a game gets a Remove button; the server checks the time again before it removes anyone.
-import { useMemo } from 'react';
+import { useMemo, type CSSProperties } from 'react';
 import { Card } from '../cards/Card.tsx';
 import { useSession } from '../state/session.ts';
 import type { PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
@@ -52,6 +52,22 @@ export interface OpponentsProps {
 
 export type Side = 'left' | 'top' | 'right';
 
+/** At most this many backs are drawn in a hand fan; the count beside it says the rest. */
+export const MAX_BACKS = 12;
+
+/** A player's hidden hand as a small fan of card backs. Decoration only: the count is read out instead. */
+function HandBacks({ count }: { count: number }) {
+  const n = Math.min(count, MAX_BACKS);
+  if (n === 0) return null;
+  return (
+    <span className="fl-backs" aria-hidden="true" data-testid="hand-backs">
+      {Array.from({ length: n }, (_, i) => (
+        <span key={i} className="fl-backs__card" style={{ '--tilt': `${(i - (n - 1) / 2) * 6}deg` } as CSSProperties} />
+      ))}
+    </span>
+  );
+}
+
 /**
  * Seats for the other players, in turn order from the player after me: one on my left, the rest along the
  * top, one on my right. A single opponent sits across the table; two face each other on the sides.
@@ -84,7 +100,10 @@ export function Opponents({ view, online, wheel, onZoom, removable, removing, on
             <div className="fl-opponent__info">
               <div className="fl-opponent__line">
                 <span className="fl-opponent__name">{p.name}</span>
-                <span className="fl-opponent__count">{count}</span>
+                <span className="fl-opponent__hand">
+                  <HandBacks count={p.handCount} />
+                  <span className="fl-opponent__count">{count}</span>
+                </span>
                 {compact && p.inPlay.length > 0 && <span className="fl-opponent__count">{p.inPlay.length} in play</span>}
                 {state && <span className="fl-opponent__state">{state === 'their turn' ? 'Playing' : state === 'away' ? 'Away' : 'Left'}</span>}
                 {onRemove && removable?.has(p.id) && (

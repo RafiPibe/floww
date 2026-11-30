@@ -1,10 +1,11 @@
-import { useId, type CSSProperties, type ReactNode } from 'react';
+import { useId, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { CARDS } from '../../supabase/functions/_shared/rules/cards/index.ts';
 import type { CardId, CardType } from '../../supabase/functions/_shared/rules/types.ts';
 import { typeColor, typeLabel, typeTextColor, typeWordColor } from '../theme.ts';
 import { ICONS, type IconKey } from './icons.ts';
 import { effectItems, faceOf, raiseNumerals, wheelFace, wheelRaises, type Face, type FaceItem } from './faces.ts';
 import { artFor } from './art.ts';
+import { play as playSound, playHover } from '../sound/sound.ts';
 import './card.css';
 
 export type CardSize = 'chip' | 'small' | 'hand' | 'large';
@@ -122,7 +123,15 @@ export function Card({ id, size, onActivate, disabledReason, className, style, w
   const buttonProps = interactive
     ? {
         type: 'button' as const,
-        onClick: disabled ? undefined : onActivate,
+        // The click tap plays for a disabled card too: its click still opens it (the hand zooms it).
+        onClick: () => {
+          playSound('click');
+          if (!disabled) onActivate?.();
+        },
+        // Mouse only: on touch the tap sound is enough.
+        onPointerEnter: (e: PointerEvent) => {
+          if (e.pointerType === 'mouse') playHover();
+        },
         'aria-disabled': disabled ? ('true' as const) : undefined,
         'aria-describedby': disabled ? tipId : undefined,
         title: disabled ? disabledReason : undefined,
