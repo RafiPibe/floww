@@ -1,15 +1,36 @@
 // On a phone held upright the table is too narrow to play, so the table shows a notice asking the player to
 // turn the phone. Home, the lobby and the End screen work upright, so they do not show it.
 // It sits over the bottom of the screen and leaves the app above it readable and scrollable; a spacer at the
-// end of the page lets the last part of the app scroll clear of it.
+// end of the page lets the last part of the app scroll clear of it. A player who would rather play upright can
+// close it; it stays closed for the rest of the visit (this browser tab).
+import { useState } from 'react';
 import { usePortraitPhone } from '../lib/media.ts';
 import './screens.css';
 
 export const ROTATE_TEXT = 'Turn your phone sideways';
 
+const CLOSED_KEY = 'floww:rotate-closed';
+
+function wasClosed(): boolean {
+  try {
+    return sessionStorage.getItem(CLOSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function RotateNotice() {
   const portrait = usePortraitPhone();
-  if (!portrait) return null;
+  const [closed, setClosed] = useState(wasClosed);
+  if (!portrait || closed) return null;
+  const close = () => {
+    try {
+      sessionStorage.setItem(CLOSED_KEY, '1');
+    } catch {
+      // Storage blocked: it stays closed until the table is opened again.
+    }
+    setClosed(true);
+  };
   return (
     <>
       <div className="fl-rotate-space" aria-hidden="true" />
@@ -24,6 +45,9 @@ export function RotateNotice() {
           <strong>{ROTATE_TEXT}</strong>
           <span>The table needs a wider screen. You can still read everything here.</span>
         </p>
+        <button type="button" className="fl-rotate__close" aria-label="Close" onClick={close}>
+          &times;
+        </button>
       </div>
     </>
   );

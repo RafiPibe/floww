@@ -683,6 +683,34 @@
   color: #e6c45a;
 }
 
+.fl-rotate__text {
+  flex: 1 1 auto;
+}
+
+.fl-rotate__close {
+  flex: none;
+  align-self: flex-start;
+  width: 44px;
+  height: 44px;
+  margin: -6px -8px 0 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fl-parchment, #f3e6c8);
+  font-size: 30px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fl-rotate__close:hover {
+  background: rgba(243, 230, 200, 0.12);
+}
+
+.fl-rotate__close:focus-visible {
+  outline: 3px solid var(--fl-gold-focus, #ffe08a);
+  outline-offset: 1px;
+}
+
 .fl-rotate-space {
   height: 120px;
 }

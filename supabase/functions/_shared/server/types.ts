@@ -9,7 +9,8 @@ export interface RoomRow {
   code: string;
   hostId: string;
   status: RoomStatus;
-  settings: { turnTimerMs: number | null };
+  /** creepers: false plays without Creepers; missing means with them (rooms made before the option). */
+  settings: { turnTimerMs: number | null; creepers?: boolean };
   currentGameId: string | null;
   createdAt: number;
 }

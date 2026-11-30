@@ -1,4 +1,4 @@
-// The waiting room: the room code, who is here, the turn timer and Start. Everything it shows comes from
+// The waiting room: the room code, who is here, Creepers on or off, the turn timer and Start. Everything it shows comes from
 // the session store, which the lobby subscription keeps live. The server decides every rule; a refused
 // Start or Leave shows the server's reason.
 import { useState } from 'react';
@@ -28,6 +28,7 @@ export function Lobby() {
   const online = useSession((s) => s.online);
   const me = useSession((s) => s.user);
   const [chosen, setChosen] = useState<Timer | undefined>(undefined);
+  const [creeperChoice, setCreeperChoice] = useState<boolean | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -37,6 +38,7 @@ export function Lobby() {
   const present = players.filter((p) => !p.left);
   const mayStart = canStart(players, room.hostId, me, Math.max(now, serverNow()));
   const timer: Timer = chosen !== undefined ? chosen : ((room.turnTimerMs as Timer) ?? null);
+  const creepers = creeperChoice ?? room.creepers;
   const link = `${window.location.origin}/r/${room.code}`;
 
   async function copy() {
@@ -53,7 +55,7 @@ export function Lobby() {
     if (!room) return;
     setBusy(true);
     setError(null);
-    const result = await callFunction('start-game', { roomId: room.id, turnTimerMs: timer });
+    const result = await callFunction('start-game', { roomId: room.id, turnTimerMs: timer, creepers });
     setBusy(false);
     // On success the room turns 'playing' and the Room screen switches to the table.
     if (!result.ok) setError(errorMessage(result.error));
@@ -117,6 +119,16 @@ export function Lobby() {
         </ul>
 
         {mayStart ? (
+          <>
+          <fieldset className="fl-timer-pick" role="radiogroup" aria-label="Creepers">
+            <legend>Creepers</legend>
+            {[{ label: 'On', value: true }, { label: 'Off', value: false }].map((c) => (
+              <label key={c.label} className="fl-choice">
+                <input type="radio" name="creepers" checked={creepers === c.value} onChange={() => setCreeperChoice(c.value)} />
+                {c.label}
+              </label>
+            ))}
+          </fieldset>
           <fieldset className="fl-timer-pick" role="radiogroup" aria-label="Turn timer">
             <legend>Turn timer</legend>
             {TIMER_CHOICES.map((c) => (
@@ -131,8 +143,11 @@ export function Lobby() {
               </label>
             ))}
           </fieldset>
+          </>
         ) : (
-          <p className="fl-hint">Turn timer: {timerText(room.turnTimerMs)}. Waiting for the host to start.</p>
+          <p className="fl-hint">
+            Creepers: {room.creepers ? 'On' : 'Off'}. Turn timer: {timerText(room.turnTimerMs)}. Waiting for the host to start.
+          </p>
         )}
 
         <ErrorLine text={error} />
