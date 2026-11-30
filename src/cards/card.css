@@ -460,8 +460,9 @@ button.fl-chip:hover:not([aria-disabled='true']) {
   }
 }
 
-/* The smallest cards (the discard pile on phones): name and picture only. */
-@container (max-width: 72px) {
+/* The smallest cards (the discard pile on phones, about 56 px wide): name and picture only. The cutoff is the
+   card's inner width, so the 80 px New Rules on a crowded table (about 67 px inside) keep their text. */
+@container (max-width: 60px) {
   .fl-card {
     padding: 3px;
     gap: 3px;
