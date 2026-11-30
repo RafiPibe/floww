@@ -368,7 +368,7 @@ describe('Lobby', () => {
     expect(within(timer).getByRole('radio', { name: 'Off' })).toBeChecked();
     await user.click(within(timer).getByRole('radio', { name: '120 s' }));
     await user.click(screen.getByRole('button', { name: 'Start' }));
-    expect(mocks.callFunction).toHaveBeenCalledWith('start-game', { roomId: ROOM_ID, turnTimerMs: 120000, creepers: true });
+    expect(mocks.callFunction).toHaveBeenCalledWith('start-game', { roomId: ROOM_ID, turnTimerMs: 120000, creepers: false });
   });
 
   it('sends null for Off and starts from the room setting', async () => {
@@ -382,18 +382,18 @@ describe('Lobby', () => {
     expect(within(timer).getByRole('radio', { name: '60 s' })).toBeChecked();
     await user.click(within(timer).getByRole('radio', { name: 'Off' }));
     await user.click(screen.getByRole('button', { name: 'Start' }));
-    expect(mocks.callFunction).toHaveBeenCalledWith('start-game', { roomId: ROOM_ID, turnTimerMs: null, creepers: true });
+    expect(mocks.callFunction).toHaveBeenCalledWith('start-game', { roomId: ROOM_ID, turnTimerMs: null, creepers: false });
   });
 
-  it('sends Creepers off with start-game, and the others see the choice', async () => {
+  it('starts with Creepers off and sends On when the host picks it', async () => {
     mocks.callFunction.mockResolvedValue({ ok: true, data: { gameId: 'g1', version: 1 } });
     await openLobby(roomRow(), [playerRow('me', 'Ben', 0), playerRow('a', 'Ana', 1)]);
     const user = userEvent.setup();
     const creepers = screen.getByRole('radiogroup', { name: 'Creepers' });
-    expect(within(creepers).getByRole('radio', { name: 'On' })).toBeChecked();
-    await user.click(within(creepers).getByRole('radio', { name: 'Off' }));
+    expect(within(creepers).getByRole('radio', { name: 'Off' })).toBeChecked();
+    await user.click(within(creepers).getByRole('radio', { name: 'On' }));
     await user.click(screen.getByRole('button', { name: 'Start' }));
-    expect(mocks.callFunction).toHaveBeenCalledWith('start-game', { roomId: ROOM_ID, turnTimerMs: null, creepers: false });
+    expect(mocks.callFunction).toHaveBeenCalledWith('start-game', { roomId: ROOM_ID, turnTimerMs: null, creepers: true });
   });
 
   it('tells a guest whether Creepers are on', async () => {

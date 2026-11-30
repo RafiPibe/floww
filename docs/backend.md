@@ -102,11 +102,12 @@ Notes:
   created; when given it replaces the room's setting, and when left out the room's setting is used.
 - `start-game` takes an optional `creepers`. `false` plays without Creepers: the deck leaves out the Creepers,
   Slay the Dragon, Holy Water and Pass the Plague. It is stored in the room settings, so `rematch` keeps it.
-  When left out the room's setting is used, and a room with no setting plays with Creepers.
+  When left out the room's setting is used, and a room with no setting plays without Creepers (off is the
+  default).
 - `start-game` and `rematch` are for the host. When the host's row has left, is missing, or has not sent a
   heartbeat for over 45 seconds, the player the host role would pass to (the next connected seat after the
   host, wrapping; failing that, the next seat) may call them instead and becomes host. Anyone else gets
-  `not-host`. `rematch` needs 2 to 6 players still in the room.
+  `not-host`. `rematch` needs 2 to 8 players still in the room.
 - `leave-room` in the lobby deletes the caller's row in one transaction with the host hand-over. If the game
   starts at the same moment, the leave is applied to the new game instead (the player is removed from it).
 - `remove-player` also accepts, with no 10 minute wait, a target the game still lists as active whose room

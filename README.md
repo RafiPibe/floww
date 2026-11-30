@@ -1,6 +1,6 @@
 # Floww
 
-An online card game for 2 to 6 players where the rules, the goal and the way to win keep changing while you play. It has a funny medieval tavern theme, 101 original cards, and runs in the browser. Each player uses their own device and joins with a room link. There are no accounts.
+An online card game for 2 to 8 players where the rules, the goal and the way to win keep changing while you play. It has a funny medieval tavern theme, 101 original cards, and runs in the browser. Each player uses their own device and joins with a room link. There are no accounts.
 
 Play it at https://floww-game.vercel.app
 
@@ -12,7 +12,7 @@ Play it at https://floww-game.vercel.app
 - The first player to meet the current Goal wins.
 
 The host picks two options in the waiting room:
-- whether Creepers are in the deck
+- whether Creepers are in the deck (off by default)
 - a turn timer: off, 60 s or 120 s
 
 The full rules and the card list are in [docs/design.md](docs/design.md).

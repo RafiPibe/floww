@@ -76,12 +76,12 @@ test('a member who left a game gets wrong-status; a finished room still returns 
   expect(await joinRoom(d, 'u3', { code, name: 'Cy' })).toEqual({ ok: false, error: 'not-found' });
 });
 
-test('seventh player gets room-full', async () => {
+test('ninth player gets room-full', async () => {
   const { d, code } = await created();
-  for (let i = 2; i <= 6; i++) {
+  for (let i = 2; i <= 8; i++) {
     expect((await joinRoom(d, `u${i}`, { code, name: `P${i}` })).ok).toBe(true);
   }
-  expect(await joinRoom(d, 'u7', { code, name: 'P7' })).toEqual({ ok: false, error: 'room-full' });
+  expect(await joinRoom(d, 'u9', { code, name: 'P9' })).toEqual({ ok: false, error: 'room-full' });
 });
 
 test('new user cannot join a playing room; unknown code is not-found', async () => {

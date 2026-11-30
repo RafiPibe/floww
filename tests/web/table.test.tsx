@@ -81,6 +81,12 @@ describe('Arena seats and the discard pile', () => {
     expect(names(seatPlayers(ps('a', 'b', 'c'), 'a'))).toEqual({ left: ['b'], top: [], right: ['c'] });
   });
 
+  it('seats two per side in a 7 or 8 player game, in turn order clockwise round the table', () => {
+    // Me = h. Turn order after me: a b (up the left, nearest me first), c d e (the top), f g (down the right).
+    expect(names(seatPlayers(ps('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'), 'h'))).toEqual({ left: ['b', 'a'], top: ['c', 'd', 'e'], right: ['f', 'g'] });
+    expect(names(seatPlayers(ps('a', 'b', 'c', 'd', 'e', 'f', 'g'), 'g'))).toEqual({ left: ['b', 'a'], top: ['c', 'd'], right: ['e', 'f'] });
+  });
+
   it('puts a single opponent across the table', () => {
     expect(names(seatPlayers(ps('a', 'b'), 'b'))).toEqual({ left: [], top: ['a'], right: [] });
   });

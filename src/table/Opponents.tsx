@@ -88,14 +88,17 @@ function HandBacks({ count }: { count: number }) {
 }
 
 /**
- * Seats for the other players, in turn order from the player after me: one on my left, the rest along the
- * top, one on my right. A single opponent sits across the table; two face each other on the sides.
+ * Seats for the other players, in turn order from the player after me: up the left side, along the top, down
+ * the right side. A single opponent sits across the table; two face each other on the sides. Up to five, each
+ * side holds one; six or seven (a 7 or 8 player game) put two on each side, so the top keeps at most three.
  */
 export function seatPlayers<T extends { id: string }>(players: T[], me: string): Record<Side, T[]> {
   const at = players.findIndex((p) => p.id === me);
   const others = at < 0 ? players : [...players.slice(at + 1), ...players.slice(0, at)];
   if (others.length === 1) return { left: [], top: others, right: [] };
-  return { left: others.slice(0, 1), top: others.slice(1, -1), right: others.slice(-1) };
+  const side = others.length >= 6 ? 2 : 1;
+  // The left side fills from the bottom (nearest me) up, so turn order runs clockwise round the table.
+  return { left: others.slice(0, side).reverse(), top: others.slice(side, -side), right: others.slice(-side) };
 }
 
 export function Opponents({ view, online, wheel, onZoom, removable, removing, onRemove, compact = false, seated = false, id }: OpponentsProps) {
@@ -158,7 +161,7 @@ export function Opponents({ view, online, wheel, onZoom, removable, removing, on
     return (
       <section id={id} className={cls} aria-label="Other players" data-count={others.length}>
         {(['left', 'top', 'right'] as const).map((side) => seats[side].length > 0 && (
-          <div key={side} className={`fl-seat fl-seat--${side}`}>{seats[side].map((p) => renderPlayer(p, side))}</div>
+          <div key={side} className={`fl-seat fl-seat--${side}`} data-count={seats[side].length}>{seats[side].map((p) => renderPlayer(p, side))}</div>
         ))}
       </section>
     );

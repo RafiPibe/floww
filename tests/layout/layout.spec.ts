@@ -27,6 +27,7 @@ interface Case {
 const CASES: Case[] = [
   { name: 'big', query: 'view=big' },
   { name: 'six', query: 'view=six' },
+  { name: 'eight', query: 'view=eight' },
   { name: 'big-closed', query: 'view=big&others=closed', sizes: ['tablet', 'phone'] },
   { name: 'big-log', query: 'view=big&log=open', sizes: ['tablet'] },
   { name: 'big-log-panel', query: 'view=big&log=open', root: '.fl-log-pop', sizes: ['phone'] },
@@ -70,6 +71,15 @@ test('a usual 6-player game fits 1280 x 800, with the other players seated left,
   await open(page, 'view=six');
   const seats = await page.evaluate(() => ['left', 'top', 'right'].map((s) => document.querySelectorAll(`.fl-seat--${s} .fl-opponent`).length));
   expect(seats).toEqual([1, 3, 1]);
+  const size = await page.evaluate(() => ({ h: document.documentElement.scrollHeight, w: document.documentElement.scrollWidth }));
+  expect(size).toEqual({ h: 800, w: 1280 });
+});
+
+test('an 8-player game fits 1280 x 800, with two players on each side and three along the top', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, 'view=eight');
+  const seats = await page.evaluate(() => ['left', 'top', 'right'].map((s) => document.querySelectorAll(`.fl-seat--${s} .fl-opponent`).length));
+  expect(seats).toEqual([2, 3, 2]);
   const size = await page.evaluate(() => ({ h: document.documentElement.scrollHeight, w: document.documentElement.scrollWidth }));
   expect(size).toEqual({ h: 800, w: 1280 });
 });
