@@ -12,6 +12,14 @@ const BASIC_RULES_ID: CardId = 'basic-rules';
 
 const w = (v: string) => ({ '--w': v }) as CSSProperties;
 
+/** A tilt and nudge fixed by the card id, so a discarded card lies the same way on every render. */
+export function scatter(id: CardId): CSSProperties {
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  const pick = (n: number, span: number) => ((Math.abs(h >> n) % (span * 2 + 1)) - span);
+  return { transform: `translate(${pick(0, 6)}px, ${pick(4, 4)}px) rotate(${pick(8, 14)}deg)` };
+}
+
 /** A face-up table card. It moves between places with its card id; the Basic Rules slide to the Charter that way. */
 function TableCard({ id, width, wheel, onZoom, size = 'hand', shared = true }: { id: CardId; width: string; wheel: boolean; onZoom: OpenZoom; size?: 'hand' | 'small'; shared?: boolean }) {
   return (
@@ -75,7 +83,17 @@ export function Felt({ view, wheel, onZoom }: { view: PlayerView; wheel: boolean
         </div>
         <section className="fl-pile" aria-label="Discard" data-anchor="discard">
           {top ? (
-            <TableCard key={top} id={top} size="small" width="var(--fl-pile-w)" wheel={wheel} onZoom={onZoom} shared={!topIsAction} />
+            <div className="fl-pile__scatter">
+              {/* The two cards below the top one peek out, as on a real discard pile. */}
+              {view.discard.slice(-3, -1).map((id) => (
+                <span key={id} className="fl-pile__under" style={scatter(id)} aria-hidden="true">
+                  <Card id={id} size="small" wheel={wheel} style={w('var(--fl-pile-w)')} />
+                </span>
+              ))}
+              <span className="fl-pile__top" style={scatter(top)}>
+                <TableCard key={top} id={top} size="small" width="var(--fl-pile-w)" wheel={wheel} onZoom={onZoom} shared={!topIsAction} />
+              </span>
+            </div>
           ) : (
             <div className="fl-pile__empty">Empty</div>
           )}

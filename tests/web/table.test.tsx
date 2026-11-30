@@ -25,6 +25,8 @@ vi.mock('../../src/lib/realtime.ts', () => ({
 
 import { readFileSync } from 'node:fs';
 import { BUSY_TIMEOUT_MS, Table } from '../../src/screens/Table.tsx';
+import { seatPlayers } from '../../src/table/Opponents.tsx';
+import { scatter } from '../../src/table/Felt.tsx';
 import { sessionStore } from '../../src/state/session.ts';
 import type { PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
 import { GAME_ID, MID_LOG, ROOM_ID, midView, startView } from './tableFixtures.ts';
@@ -68,6 +70,25 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   sessionStore.getState().reset();
+});
+
+describe('Arena seats and the discard pile', () => {
+  const ps = (...ids: string[]) => ids.map((id) => ({ id }));
+  const names = (r: ReturnType<typeof seatPlayers<{ id: string }>>) => ({ left: r.left.map((p) => p.id), top: r.top.map((p) => p.id), right: r.right.map((p) => p.id) });
+
+  it('seats the others in turn order after me: left, along the top, right', () => {
+    expect(names(seatPlayers(ps('a', 'b', 'c', 'd', 'e', 'f'), 'c'))).toEqual({ left: ['d'], top: ['e', 'f', 'a'], right: ['b'] });
+    expect(names(seatPlayers(ps('a', 'b', 'c'), 'a'))).toEqual({ left: ['b'], top: [], right: ['c'] });
+  });
+
+  it('puts a single opponent across the table', () => {
+    expect(names(seatPlayers(ps('a', 'b'), 'b'))).toEqual({ left: [], top: ['a'], right: [] });
+  });
+
+  it('lays each discarded card at its own fixed angle', () => {
+    expect(scatter('a-pillage')).toEqual(scatter('a-pillage'));
+    expect(scatter('a-pillage')).not.toEqual(scatter('a-lucky-find'));
+  });
 });
 
 describe('Table layout', () => {

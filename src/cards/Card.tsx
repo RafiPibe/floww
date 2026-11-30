@@ -3,7 +3,7 @@ import { CARDS } from '../../supabase/functions/_shared/rules/cards/index.ts';
 import type { CardId, CardType } from '../../supabase/functions/_shared/rules/types.ts';
 import { typeColor, typeLabel, typeTextColor, typeWordColor } from '../theme.ts';
 import { ICONS, type IconKey } from './icons.ts';
-import { faceOf, raiseNumerals, wheelFace, wheelRaises, type Face } from './faces.ts';
+import { effectItems, faceOf, raiseNumerals, wheelFace, wheelRaises, type Face, type FaceItem } from './faces.ts';
 import { artFor } from './art.ts';
 import './card.css';
 
@@ -47,9 +47,8 @@ export function Icon({ k, color, size, strokeWidth = 2.6 }: { k: IconKey; color:
   );
 }
 
-function iconColors(face: Face, own: CardType): string[] {
-  return face.icons.map((_, i) => typeColor(face.iconColors?.[i] ?? face.iconColor ?? own));
-}
+// Icons sit on the type-colored art panel, so they are drawn in parchment; the face text below names the types.
+const PANEL_INK = '#F3E6C8';
 
 function FaceText({ face }: { face: Face }) {
   return (
@@ -63,6 +62,26 @@ function FaceText({ face }: { face: Face }) {
   );
 }
 
+const INK = '#2B1D14';
+
+/** Effects as icons with a label under each, joined by a plus on Goals. */
+function FaceItems({ items, join, compact }: { items: FaceItem[]; join: boolean; compact: boolean }) {
+  const out: ReactNode[] = [];
+  items.forEach((it, i) => {
+    if (i > 0 && join) out.push(<span key={`p${i}`} className="fl-card__items-plus" aria-hidden="true">+</span>);
+    out.push(
+      <span key={i} className="fl-card__item">
+        <Icon k={it.icon} color={INK} size={28} strokeWidth={3.2} />
+        <span className={it.label.type ? 'fl-card__word' : undefined} style={it.label.type ? { color: typeWordColor(it.label.type) } : undefined}>
+          {it.label.t}
+        </span>
+      </span>,
+    );
+  });
+  const cls = compact ? 'fl-card__items fl-card__items--compact' : 'fl-card__items';
+  return <span className={cls} data-testid="card-items">{out}</span>;
+}
+
 function ArtBox({ id, face, type, width }: { id: CardId; face: Face; type: CardType; width: number }) {
   const art = artFor(id);
   if (art) {
@@ -72,13 +91,12 @@ function ArtBox({ id, face, type, width }: { id: CardId; face: Face; type: CardT
       </span>
     );
   }
-  const colors = iconColors(face, type);
   const isGoal = type === 'goal';
   const size = Math.round(width * (face.icons.length > 1 ? 0.3 : 0.36) * (width < 130 ? 0.85 : 1));
   const items: ReactNode[] = [];
   face.icons.forEach((k, i) => {
     if (i > 0 && isGoal) items.push(<span key={`p${i}`} className="fl-card__plus" aria-hidden="true">+</span>);
-    items.push(<Icon key={k + i} k={k} color={colors[i]!} size={size} />);
+    items.push(<Icon key={k + i} k={k} color={PANEL_INK} size={size} />);
   });
   return (
     <span className="fl-card__art" data-testid="card-art" data-icons={face.icons.length > 1 ? 'many' : undefined}>
@@ -133,15 +151,21 @@ export function Card({ id, size, onActivate, disabledReason, className, style, w
     const textClass = ['fl-card__text', isObject && 'fl-card__text--flavour', long && 'fl-card__text--long']
       .filter(Boolean).join(' ');
     const lines = isObject ? (size === 'small' ? 3 : 4) : (long ? 4 : 3);
+    const effect = effectItems(face, def.type);
     const cardStyle = { ...vars, '--w': `${width}px`, ...style } as CSSProperties;
     const inner = (
       <>
-        <span className="fl-card__banner">{typeLabel(def.type)}</span>
-        <ArtBox id={id} face={face} type={def.type} width={width} />
-        <span className="fl-card__title">{def.name}</span>
-        <span className={textClass} style={{ '--lines': lines } as CSSProperties}>
-          <FaceText face={face} />
+        <span className="fl-card__panel">
+          <span className="fl-card__banner">{typeLabel(def.type)}</span>
+          <ArtBox id={id} face={face} type={def.type} width={width} />
+          <span className="fl-card__title">{def.name}</span>
         </span>
+        {effect.items.length > 0 && <FaceItems items={effect.items} join={def.type === 'goal'} compact={!effect.only} />}
+        {!effect.only && (
+          <span className={textClass} style={{ '--lines': effect.items.length > 0 ? Math.min(lines, 2) : lines } as CSSProperties}>
+            <FaceText face={face} />
+          </span>
+        )}
       </>
     );
     const cls = ['fl-card', `fl-card--${size}`, className].filter(Boolean).join(' ');

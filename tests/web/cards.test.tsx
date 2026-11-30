@@ -8,10 +8,10 @@ vi.mock('../../src/cards/art.ts', () => ({
   artFor: (id: string) => artState.urls[id] ?? null,
 }));
 
-import { FACES, wheelFace } from '../../src/cards/faces.ts';
+import { FACES, effectItems, wheelFace } from '../../src/cards/faces.ts';
 import { ICONS } from '../../src/cards/icons.ts';
 import { Card, CardBack } from '../../src/cards/Card.tsx';
-import { typeColor, typeTextColor, typeWordColor } from '../../src/theme.ts';
+import { typeWordColor } from '../../src/theme.ts';
 
 beforeEach(() => {
   artState.urls = {};
@@ -77,7 +77,8 @@ describe('card faces', () => {
       if (def.type !== 'goal' || def.goal?.kind !== 'pair') continue;
       const [a, b] = def.goal.cards;
       const face = FACES[id]!;
-      expect(face.icons, id).toEqual([a.slice(2), b.slice(2)]);
+      expect(face.icons, id).toEqual(['quest']);
+      expect(face.items?.map(it => it.icon), id).toEqual([a.slice(2), b.slice(2)]);
       expect(face.text, id).toEqual([
         { t: CARDS[a]!.name, type: CARDS[a]!.type },
         { t: ' + ' },
@@ -110,27 +111,68 @@ describe('card faces', () => {
   });
 });
 
+describe('effect icons under the art', () => {
+  const icons = (id: string) => {
+    const r = effectItems(FACES[id]!, CARDS[id]!.type);
+    return { only: r.only, items: r.items.map(it => `${it.icon}:${it.label.t}`) };
+  };
+
+  test('a short face says it all in one icon and label', () => {
+    expect(icons('r-muster-two')).toEqual({ only: true, items: ['draw:Draw 2'] });
+    expect(icons('r-small-keep')).toEqual({ only: true, items: ['keep:Keeper limit 2'] });
+    expect(icons('a-lucky-find')).toEqual({ only: true, items: ['draw:Draw 3'] });
+  });
+
+  test('longer faces get a row of draw, play and Keeper icons above the text, in reading order', () => {
+    expect(icons('a-royal-bounty')).toEqual({ only: false, items: ['draw:Draw 3', 'play:Play 2'] });
+    expect(icons('a-fair-trade')).toEqual({ only: false, items: ['keep:Keeper'] });
+    expect(icons('c-taxes')).toEqual({ only: false, items: ['gold:Gold'] });
+  });
+
+  test('"in play" is not a play, Keepers are dropped first past three, and Keeper cards get none', () => {
+    expect(icons('r-double-quest').items).toEqual([]);
+    expect(icons('r-tavern-night').items).toEqual(['ale:Ale', 'draw:Draw +1', 'play:Play +1']);
+    expect(icons('k-sword').items).toEqual([]);
+  });
+
+  test('a card with icons and text shows both', () => {
+    render(<Card id="a-fair-trade" size="hand" />);
+    expect(screen.getByTestId('card-items').className).toContain('fl-card__items--compact');
+    expect(screen.getByText(/with a player/)).toBeInTheDocument();
+  });
+});
+
 describe('Card component', () => {
-  test('Card renders the type name, the title and colored type words', () => {
+  test('Card renders the type name, the title, the badge and the effect label', () => {
     render(<Card id="r-small-keep" size="hand" />);
     expect(screen.getByText('New Rule')).toBeInTheDocument();
     expect(screen.getByText('Small Keep')).toBeInTheDocument();
-    const word = screen.getByText('Keeper');
-    expect(word).toHaveStyle({ color: typeTextColor('keeper') });
+    // A short face reads as one icon and its label.
+    expect(within(screen.getByTestId('card-items')).getByText('Keeper limit 2')).toBeInTheDocument();
     expect(screen.getByText('2', { selector: '[data-badge]' })).toBeInTheDocument();
   });
 
-  test('a goal shows its needed cards joined by a plus and colored by type', () => {
+  test('a goal shows its needed cards under the art as icons with labels, joined by a plus', () => {
     render(<Card id="g-slay-the-dragon" size="small" />);
     expect(screen.getByText('Goal')).toBeInTheDocument();
-    expect(screen.getByText('Sword')).toHaveStyle({ color: typeWordColor('keeper') });
+    const items = screen.getByTestId('card-items');
+    expect(items.querySelectorAll('svg')).toHaveLength(2);
+    expect(within(items).getByText('+')).toBeInTheDocument();
+    expect(within(items).getByText('Sword')).toHaveStyle({ color: typeWordColor('keeper') });
     // Creeper words use the brighter word purple, so they do not look like ink.
-    expect(screen.getByText('Dragon')).toHaveStyle({ color: typeWordColor('creeper') });
+    expect(within(items).getByText('Dragon')).toHaveStyle({ color: typeWordColor('creeper') });
+    // The art panel holds one parchment goal emblem.
     const art = screen.getByTestId('card-art');
-    expect(art.querySelectorAll('svg')).toHaveLength(2);
-    expect(within(art).getByText('+')).toBeInTheDocument();
-    const paths = art.querySelectorAll('svg');
-    expect(paths[1]!.getAttribute('stroke')).toBe(typeColor('creeper'));
+    expect(art.querySelectorAll('svg')).toHaveLength(1);
+    expect(art.querySelector('svg')!.getAttribute('stroke')).toBe('#F3E6C8');
+  });
+
+  test('Basic Rules shows Draw 1 and Play 1 as icons with labels', () => {
+    render(<Card id="basic-rules" size="hand" />);
+    const items = screen.getByTestId('card-items');
+    expect(within(items).getByText('Draw 1')).toBeInTheDocument();
+    expect(within(items).getByText('Play 1')).toBeInTheDocument();
+    expect(items.querySelectorAll('svg')).toHaveLength(2);
   });
 
   test('large adds the full rules text', () => {
@@ -223,7 +265,8 @@ describe("Fortune's Wheel on card faces", () => {
 
   test('Card with wheel leaves the Basic Rules and Goals alone', () => {
     render(<><Card id="basic-rules" size="large" wheel /><Card id="g-dragons-hoard" size="hand" wheel /></>);
-    expect(screen.getByText('Draw 1, Play 1')).toBeInTheDocument();
+    expect(screen.getByText('Draw 1')).toBeInTheDocument();
+    expect(screen.getByText('Play 1')).toBeInTheDocument();
     expect(screen.getByText(CARDS['basic-rules']!.text)).toBeInTheDocument();
     expect(screen.getByText('5', { selector: '[data-badge]' })).toBeInTheDocument();
   });

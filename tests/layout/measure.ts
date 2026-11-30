@@ -7,7 +7,8 @@
 //                the ellipsis of its line limit (a line limit with an ellipsis is by design; the zoom shows all)
 //   small-button a visible button less than 44 px tall
 //   page-wide    the page is wider than the window (sideways scrolling of the whole page)
-// Text that is meant to be covered is left out: cards fanned in my hand (each covers the one before), and
+// Text that is meant to be covered is left out: cards fanned in my hand (each covers the one before), the
+// cards peeking out under the top of the discard pile, and
 // everything under an open dialog when the check is limited to that dialog with `root`.
 import type { Page } from '@playwright/test';
 
@@ -85,6 +86,8 @@ function measure(opts: Required<Pick<LayoutOptions, 'tolerance' | 'minButton'>> 
     if (!n.textContent || !n.textContent.trim()) continue;
     const el = n.parentElement;
     if (!el || hidden(el)) continue;
+    // The cards under the discard pile's top card are decoration, covered on purpose.
+    if (el.closest('.fl-pile__under')) continue;
     const range = document.createRange();
     range.selectNodeContents(n);
     // A text box from the browser spans the font's whole ascent and descent, which is taller than the line
@@ -156,7 +159,7 @@ function measure(opts: Required<Pick<LayoutOptions, 'tolerance' | 'minButton'>> 
       l: cr.left + parseFloat(cs.borderLeftWidth), t: cr.top + parseFloat(cs.borderTopWidth),
       r: cr.right - parseFloat(cs.borderRightWidth), b: cr.bottom - parseFloat(cs.borderBottomWidth),
     };
-    for (const part of c.querySelectorAll('.fl-card__banner, .fl-card__title, .fl-card__text, .fl-card__badge')) {
+    for (const part of c.querySelectorAll('.fl-card__banner, .fl-card__title, .fl-card__text, .fl-card__items, .fl-card__badge')) {
       if (hidden(part)) continue;
       const r = part.getBoundingClientRect();
       if (r.height < 1) continue;
@@ -171,8 +174,10 @@ function measure(opts: Required<Pick<LayoutOptions, 'tolerance' | 'minButton'>> 
       const clamp = parseInt(ps.webkitLineClamp, 10);
       const lh = parseFloat(ps.lineHeight) || parseFloat(ps.fontSize) * 1.2;
       if (clamp > 0) {
-        const shown = part.clientHeight / lh;
-        const wanted = Math.min(clamp, Math.round(part.scrollHeight / lh));
+        // Count lines in the content box: padding (the title ribbon has some) is not text.
+        const pad = parseFloat(ps.paddingTop) + parseFloat(ps.paddingBottom);
+        const shown = (part.clientHeight - pad) / lh;
+        const wanted = Math.min(clamp, Math.round((part.scrollHeight - pad) / lh));
         if (Math.abs(shown - wanted) > 0.25) {
           issues.push({ kind: 'card-text', a: describe(part), b: describe(c), detail: `shows ${shown.toFixed(2)} of ${wanted} lines` });
         }
