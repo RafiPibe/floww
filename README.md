@@ -10,12 +10,48 @@ Play it at https://floww-game.vercel.app
 - On your turn you draw, then play cards from your hand.
 - **Keepers** go in front of you. **Goals** name the Keepers you need to win. **New Rules** change how many cards everyone draws or plays, set hand and Keeper limits, and more. **Actions** do one thing and are discarded. **Creepers** sit in front of you and stop you winning, unless the Goal names them.
 - The first player to meet the current Goal wins.
+- When you have played all your cards for the turn, an "End of your turn" countdown runs from 3 and the next player starts. A "Name's turn!" banner shows whose turn it is, including at the start of the game.
 
 The host picks two options in the waiting room:
 - whether Creepers are in the deck (off by default)
 - a turn timer: off, 60 s or 120 s
 
 The full rules and the card list are in [docs/design.md](docs/design.md).
+
+## How to play guide
+
+New players can open a step-by-step guide in the game. The "How to play" button is on the main menu, under the name and room panel, and at the table beside the Mute button.
+
+The guide has 10 steps, each with a screenshot:
+
+1. Welcome to the table
+2. The Goal
+3. Your turn
+4. Your hand
+5. Playing a card
+6. New Rules
+7. Actions
+8. Keepers and Creepers
+9. End of your turn
+10. Winning
+
+Move between steps with the arrows at the sides or the Left and Right arrow keys. The bar at the top shows which step you are on. Escape closes the guide.
+
+The steps are in `src/table/HowToPlay.tsx` and the screenshots are in `src/howto/`. To take new screenshots after a design change, start the fixture server (`FLOWW_FIXTURES=1 npx vite --port 5179`) and run:
+
+```bash
+node scripts/howto-shots.mjs
+```
+
+## On the table
+
+- Other players sit around the felt with their cards fanned face down, so you can see how many each one holds.
+- Click the discard pile to see every card in it, newest first.
+- Click any card to see it up close.
+- When an Action card is played, everyone sees it in the middle, with the current Goal on the left and each player's Keepers on the right.
+- Cards you cannot play right now are dimmed.
+- Cards make a sound on hover and click. The Mute button turns all sound off.
+- On a phone held upright, a notice asks you to turn it sideways. You can close it.
 
 ## How it is built
 
@@ -32,8 +68,11 @@ The full rules and the card list are in [docs/design.md](docs/design.md).
 src/                       web app
   cards/                   card faces, icons, art slot
   screens/                 Home, Lobby, Table, End
-  table/                   the game table: felt, hand, opponents, log, prompts
+  table/                   the game table: felt, hand, opponents, log, prompts, How to play guide
+  howto/                   screenshots for the How to play guide
+  sound/                   sound effects
   state/                   session store
+scripts/                   function bundling, guide screenshots
 supabase/
   functions/               the eight Edge Functions
     _shared/rules/         rules engine and card data
