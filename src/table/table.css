@@ -2226,3 +2226,48 @@
   transform: rotate(var(--tilt));
   transform-origin: 50% -70%;
 }
+
+/* Two players on one side (a 7 or 8 player game): compact banners, so both fit beside the felt. */
+.fl-seat[data-count='2'] {
+  gap: 8px;
+}
+
+.fl-seat[data-count='2'] .fl-opponent {
+  padding: 4px 6px 5px;
+  gap: 1px;
+}
+
+.fl-seat[data-count='2'] .fl-opponent__badge {
+  width: 30px;
+  height: 33px;
+  font-size: 16px;
+}
+
+.fl-seat[data-count='2'] .fl-opponent__name {
+  font-size: 16px;
+}
+
+.fl-seat[data-count='2'] .fl-opponent__count {
+  font-size: 13px;
+}
+
+.fl-seat[data-count='2'] .fl-opponent__info {
+  gap: 3px;
+}
+
+.fl-seat[data-count='2'] .fl-chips {
+  gap: 3px;
+}
+
+.fl-seat[data-count='2'] .fl-chip {
+  height: 24px;
+  font-size: 13px;
+}
+
+.fl-seat[data-count='2'] .fl-opponent__line {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  column-gap: 6px;
+}

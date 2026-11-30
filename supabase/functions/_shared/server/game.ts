@@ -85,7 +85,7 @@ export async function startGame(
   if (seated.length < MIN_PLAYERS || seated.length > MAX_PLAYERS) return fail('not-enough-players');
 
   const turnTimerMs = rawTimer === undefined ? room.settings.turnTimerMs : (rawTimer as number | null);
-  const creepers = typeof b.creepers === 'boolean' ? b.creepers : room.settings.creepers !== false;
+  const creepers = typeof b.creepers === 'boolean' ? b.creepers : room.settings.creepers === true;
   const state = createGame(seated.map(p => ({ id: p.userId, name: p.name })), {
     seed: d.random.seed(), turnTimerMs, now: d.now, creepers,
   });

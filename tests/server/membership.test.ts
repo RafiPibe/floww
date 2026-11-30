@@ -10,6 +10,7 @@ import type { Deps, RoomPlayerRow } from '../../supabase/functions/_shared/serve
 import { legalMoves } from '../../supabase/functions/_shared/rules/index.ts';
 import type { GameState } from '../../supabase/functions/_shared/rules/index.ts';
 import { countAllCards, seed4 } from '../rules/helpers.ts';
+import { CREEPER_CARDS } from '../../supabase/functions/_shared/rules/setup.ts';
 
 const NAMES = ['Ana', 'Bo', 'Cy', 'Di', 'Ed', 'Flo'];
 const START = 1000;
@@ -55,7 +56,8 @@ function rowOf(store: MemoryStore, userId: string): RoomPlayerRow {
   return p;
 }
 
-const TOTAL_CARDS = 101;
+// Games here start with the room default, Creepers off, so the Creeper cards are not in them.
+const TOTAL_CARDS = 101 - CREEPER_CARDS.size;
 
 /** Plays first legal moves until the room is finished. */
 async function playToEnd(store: MemoryStore, d: Deps, roomId: string, gameId: string) {

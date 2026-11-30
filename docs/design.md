@@ -9,14 +9,14 @@ Floww is an online multiplayer card game for the web. It uses the core mechanics
 
 The owner wants a high-quality, complete game. There is no deadline. Quality and correct rules are more important than speed.
 
-Players are 2 to 6 friends. Each player uses their own device and joins a room with a link.
+Players are 2 to 8 friends. Each player uses their own device and joins a room with a link.
 
 ## 2. Goals, non-goals, anti-goals
 
 ### Goals
 
 - A full card set of 101 cards (section 6).
-- Online play for 2 to 6 players, each on their own device.
+- Online play for 2 to 8 players, each on their own device.
 - The server enforces all rules. Players cannot see other players' hands.
 - No accounts. A player types a name and opens a room link.
 - $0 running cost on free tiers.
@@ -26,7 +26,7 @@ Players are 2 to 6 friends. Each player uses their own device and joins a room w
 
 ### Success
 
-2 to 6 friends finish a full game online with no rule bugs and no visible lag.
+2 to 8 friends finish a full game online with no rule bugs and no visible lag.
 
 ### Non-goals
 
@@ -300,8 +300,8 @@ The public log must not show hidden card names. Example: "Ana drew 2 cards". It 
 | Function | Does |
 |---|---|
 | `create-room` | Makes a room and a 5-letter code. The caller becomes host. |
-| `join-room` | Adds a player to a lobby. Maximum 6 players. Names must be unique in the room. |
-| `start-game` | Host only. Needs 2 to 6 players. Makes the initial state and all views. |
+| `join-room` | Adds a player to a lobby. Maximum 8 players. Names must be unique in the room. |
+| `start-game` | Host only. Needs 2 to 8 players. Makes the initial state and all views. |
 | `play-move` | Checks and applies one move. Moves: play a card, answer a prompt, use an optional rule, end turn. |
 | `claim-timeout` | Any player can call it after a deadline passes. The server checks the deadline and resolves the timeout (see Timeouts below). |
 | `leave-room` | Removes a player in the lobby. In a game, it marks the player as gone (section 8.5). |

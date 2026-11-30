@@ -68,11 +68,11 @@ test('createGame is deterministic for a seed', () => {
   expect(s1).toEqual(s2);
 });
 
-test('createGame rejects fewer than 2 or more than 6 players', () => {
+test('createGame rejects fewer than 2 or more than 8 players', () => {
   const mk = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}` }));
   expect(() => createGame(mk(1), { seed: seed4(1), turnTimerMs: null, now: 0 })).toThrow();
-  expect(() => createGame(mk(7), { seed: seed4(1), turnTimerMs: null, now: 0 })).toThrow();
-  expect(() => createGame(mk(6), { seed: seed4(1), turnTimerMs: null, now: 0 })).not.toThrow();
+  expect(() => createGame(mk(9), { seed: seed4(1), turnTimerMs: null, now: 0 })).toThrow();
+  expect(() => createGame(mk(8), { seed: seed4(1), turnTimerMs: null, now: 0 })).not.toThrow();
 });
 
 test('createGame accepts only the turn timer values off, 60000, 120000', () => {

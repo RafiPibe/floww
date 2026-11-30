@@ -89,7 +89,7 @@ export function Lobby() {
             </button>
           </div>
           <p className={['fl-hint', copied && 'fl-hint--ok'].filter(Boolean).join(' ')} aria-live="polite">
-            {copied ? 'Link copied' : 'Share the link or the code. Up to 6 players can sit down.'}
+            {copied ? 'Link copied' : 'Share the link or the code. Up to 8 players can sit down.'}
           </p>
         </div>
 

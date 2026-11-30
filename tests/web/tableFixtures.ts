@@ -144,3 +144,16 @@ export function sixView(over: Partial<PlayerView> = {}): PlayerView {
     ...over,
   });
 }
+
+/** An 8 player game for layout checks: the six player table plus Gwen and Hob, so the sides seat two each. */
+export function eightView(over: Partial<PlayerView> = {}): PlayerView {
+  const six = sixView();
+  return sixView({
+    players: [
+      ...six.players,
+      { id: 'gwen', name: 'Gwen', handCount: 7, inPlay: ['k-crown', 'k-dragon-egg'], removed: false },
+      { id: 'hob', name: 'Hob', handCount: 3, inPlay: ['k-quill'], removed: false },
+    ],
+    ...over,
+  });
+}
