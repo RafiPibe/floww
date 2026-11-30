@@ -1,6 +1,6 @@
 # Floww playtest backlog
 
-Small items from the frontend reviews that were left for the playtest pass. Each line names the task where it was found. The live site is https://floww-taupe.vercel.app.
+Small items from the frontend reviews that were left for the playtest pass. Each line names the task where it was found. The live site is https://floww-game.vercel.app.
 
 - Task 1: review approved. minor (deferred): JSON-safe test vacuous; no Deeds Unbound / play-limit-reached hints tests; no staged-card-not-in-resolving test; toPlayerView doc comment
 - Task 2: review approved. minor (deferred): duplicate react plugin in vitest web project (warning); styles.css duplicates theme hexes; add engines/.nvmrc Node >=22 (Task 12 Vercel); 
