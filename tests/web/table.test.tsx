@@ -320,7 +320,8 @@ describe('Turn actions', () => {
     const user = userEvent.setup();
     seed(midView({ hints: { playable: [], canEndTurn: false, mustPlayRandom: false, usable: [] } }));
     render(<Table />);
-    expect(screen.getByRole('button', { name: 'End turn' })).toBeDisabled();
+    // There is no End turn button: the turn ends from the table (see the countdown tests).
+    expect(screen.queryByRole('button', { name: 'End turn' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Play a random card' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Barter/ })).toBeNull();
 
@@ -329,8 +330,6 @@ describe('Turn actions', () => {
       rules: ['r-barter', 'r-wandering-bard', 'r-fortune-teller', 'r-blindfolded-joust'],
       hints: { playable: [], canEndTurn: true, mustPlayRandom: true, usable: ['barter', 'wandering-bard', 'fortune-teller'] },
     }));
-    await user.click(screen.getByRole('button', { name: 'End turn' }));
-    expect(mocks.callFunction).toHaveBeenLastCalledWith('play-move', { roomId: ROOM_ID, expectedVersion: 18, move: { type: 'end-turn' } });
     await user.click(screen.getByRole('button', { name: 'Play a random card' }));
     expect(mocks.callFunction).toHaveBeenLastCalledWith('play-move', { roomId: ROOM_ID, expectedVersion: 18, move: { type: 'play-random' } });
     await user.click(screen.getByRole('button', { name: 'Use Barter' }));
@@ -376,16 +375,39 @@ describe('Turn actions', () => {
     }
   });
 
-  it('with no plays left, End turn moves to one big button on the table', async () => {
+  it('with no plays left, the table says "End of your turn", counts 3, 2, 1 and ends the turn', async () => {
+    vi.useFakeTimers();
+    try {
+      seed(midView({ version: 18, hints: { playable: [], canEndTurn: true, mustPlayRandom: false, usable: [] } }));
+      render(<Table />);
+      expect(screen.queryByRole('button', { name: 'End turn' })).toBeNull();
+      const countdown = screen.getByTestId('end-countdown');
+      expect(countdown).toHaveTextContent('End of your turn3');
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(countdown).toHaveTextContent('2');
+      expect(mocks.callFunction).not.toHaveBeenCalled();
+      // One second at a time: each second's timer starts after the count shows.
+      for (let i = 0; i < 2; i++) {
+        await act(async () => {
+          vi.advanceTimersByTime(1000);
+        });
+      }
+      expect(mocks.callFunction).toHaveBeenCalledTimes(1);
+      expect(mocks.callFunction).toHaveBeenLastCalledWith('play-move', { roomId: ROOM_ID, expectedVersion: 18, move: { type: 'end-turn' } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('with a rule still usable, the turn waits for the player and offers End turn instead of counting down', async () => {
     const user = userEvent.setup();
-    seed(midView({ version: 18, hints: { playable: [], canEndTurn: true, mustPlayRandom: false, usable: [] } }));
+    seed(midView({ version: 18, rules: ['r-fortune-teller'], hints: { playable: [], canEndTurn: true, mustPlayRandom: false, usable: ['fortune-teller'] } }));
     render(<Table />);
-    const buttons = screen.getAllByRole('button', { name: 'End turn' });
-    expect(buttons).toHaveLength(1);
-    expect(buttons[0]).toHaveClass('fl-turn-btn--ready');
-    expect(within(screen.getByRole('region', { name: 'Turn' })).queryByRole('button', { name: 'End turn' })).toBeNull();
-    expect(screen.getByText('No plays left', { selector: '.fl-end-ready__note' })).toBeInTheDocument();
-    await user.click(buttons[0]!);
+    expect(screen.queryByTestId('end-countdown')).toBeNull();
+    expect(screen.getByText('End of your turn')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'End turn' }));
     expect(mocks.callFunction).toHaveBeenLastCalledWith('play-move', { roomId: ROOM_ID, expectedVersion: 18, move: { type: 'end-turn' } });
   });
 
@@ -481,19 +503,18 @@ describe('Fix round 1', () => {
     });
   });
 
-  it('a double End turn sends once and the turn buttons are disabled while busy', async () => {
-    seed(midView({ hints: { playable: [], canEndTurn: true, mustPlayRandom: true, usable: ['barter'] }, rules: ['r-barter'] }));
+  it('a double click sends once and the turn buttons are disabled while busy', async () => {
+    seed(midView({ hints: { playable: [], canEndTurn: false, mustPlayRandom: true, usable: ['barter'] }, rules: ['r-barter'] }));
     mocks.callFunction.mockResolvedValue({ ok: true, data: { version: 18 } });
     const user = userEvent.setup();
     render(<Table />);
-    const end = screen.getByRole('button', { name: 'End turn' });
-    await user.dblClick(end);
+    const random = screen.getByRole('button', { name: 'Play a random card' });
+    await user.dblClick(random);
     expect(mocks.callFunction).toHaveBeenCalledTimes(1);
-    expect(end).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Play a random card' })).toBeDisabled();
+    expect(random).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Use Barter' })).toBeDisabled();
-    update(midView({ version: 18, hints: { playable: [], canEndTurn: true, mustPlayRandom: false, usable: [] } }));
-    expect(screen.getByRole('button', { name: 'End turn' })).toBeEnabled();
+    update(midView({ version: 18, hints: { playable: [], canEndTurn: false, mustPlayRandom: false, usable: ['barter'] } }));
+    expect(screen.getByRole('button', { name: 'Use Barter' })).toBeEnabled();
   });
 
   it('reloads the view when realtime lags past the timeout, then frees the table', async () => {

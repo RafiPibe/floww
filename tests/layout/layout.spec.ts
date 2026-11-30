@@ -28,6 +28,7 @@ const CASES: Case[] = [
   { name: 'big', query: 'view=big' },
   { name: 'six', query: 'view=six' },
   { name: 'eight', query: 'view=eight' },
+  { name: 'action', query: 'view=eight&action', root: '.fl-action' },
   { name: 'big-closed', query: 'view=big&others=closed', sizes: ['tablet', 'phone'] },
   { name: 'big-log', query: 'view=big&log=open', sizes: ['tablet'] },
   { name: 'big-log-panel', query: 'view=big&log=open', root: '.fl-log-pop', sizes: ['phone'] },

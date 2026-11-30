@@ -198,12 +198,12 @@ describe('Phone layout', () => {
     const button = screen.getByRole('button', { name: 'Log' });
     await user.click(button);
     expect(screen.getByRole('log', { name: 'Game log' })).toBeInTheDocument();
-    const endTurn = screen.getByRole('button', { name: 'End turn' });
+    const leave = screen.getByRole('button', { name: 'Leave game' });
     await user.click(screen.getByRole('region', { name: 'Turn' }));
     expect(screen.queryByRole('log', { name: 'Game log' })).toBeNull();
     expect(button).toHaveAttribute('aria-expanded', 'false');
     expect(button).not.toHaveFocus();
-    expect(endTurn).toBeInTheDocument();
+    expect(leave).toBeInTheDocument();
   });
 
   it('closes the log panel when the focus moves out of it', async () => {

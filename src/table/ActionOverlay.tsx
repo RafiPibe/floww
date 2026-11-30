@@ -230,6 +230,15 @@ export function ActionOverlay({ view, wheel, onAnnounce, onOpenChange }: ActionO
             exit={{ opacity: 0, transition: { duration: FADE_S, delay: reduced ? 0 : 0.12 } }}
             transition={fade}
           >
+            {/* What the Action may touch: the Goal on the left, everyone's Keepers and Creepers on the right. */}
+            <section className="fl-action__side fl-action__side--goal">
+              <p className="fl-action__side-title">{view.goals.length > 1 ? 'Goals' : 'Goal'}</p>
+              {view.goals.length === 0 ? (
+                <p className="fl-action__side-empty">No Goal yet</p>
+              ) : (
+                view.goals.map((id) => <Card key={id} id={id} size="small" wheel={wheel} />)
+              )}
+            </section>
             <div className="fl-action__stage">
               <p className="fl-action__title">{shown.player} plays an Action</p>
               <div className="fl-action__cards">
@@ -253,16 +262,20 @@ export function ActionOverlay({ view, wheel, onAnnounce, onOpenChange }: ActionO
                   <MainCard key={main} id={main} wheel={wheel} />
                 </AnimatePresence>
               </div>
+              <p className="fl-action__hint">When it is done, the card goes to the <strong>Discard</strong> pile.</p>
             </div>
-            <div className="fl-action__hint">
-              <svg width="160" height="70" viewBox="0 0 160 70" fill="none" stroke="#8FB3E8" strokeWidth="3" strokeLinecap="round" strokeDasharray="6 8" aria-hidden="true">
-                <path d="M6 60C40 6 110 6 150 40" />
-                <path d="M138 30l12 10-15 4" />
-              </svg>
-              <span>
-                When it is done, the card goes to the <strong>Discard</strong> pile.
-              </span>
-            </div>
+            <section className="fl-action__side fl-action__side--keepers">
+              <p className="fl-action__side-title">On the table</p>
+              {view.players.filter((p) => !p.removed).map((p) => (
+                <div key={p.id} className="fl-action__player">
+                  <span className="fl-action__player-name">{p.id === view.me ? 'You' : p.name}</span>
+                  <div className="fl-chips">
+                    {p.inPlay.length === 0 && <span className="fl-muted">Nothing yet</span>}
+                    {p.inPlay.map((id) => <Card key={id} id={id} size="chip" wheel={wheel} />)}
+                  </div>
+                </div>
+              ))}
+            </section>
           </m.div>
         )}
       </AnimatePresence>}

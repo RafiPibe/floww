@@ -8,7 +8,7 @@ import { isLiveStep } from './liveStep.ts';
 import { overlayMotion, useTableMotion } from './motion.tsx';
 
 /** How long the banner stays up, in ms. */
-export const TURN_BANNER_MS = 1600;
+export const TURN_BANNER_MS = 2600;
 
 export interface TurnBannerShown {
   key: string;
