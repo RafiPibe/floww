@@ -24,7 +24,7 @@ vi.mock('../../src/lib/realtime.ts', () => ({
 }));
 
 import { readFileSync } from 'node:fs';
-import { BUSY_TIMEOUT_MS, Table } from '../../src/screens/Table.tsx';
+import { AUTO_RANDOM_MS, BUSY_TIMEOUT_MS, Table } from '../../src/screens/Table.tsx';
 import { MAX_HELD, seatPlayers } from '../../src/table/Opponents.tsx';
 import { scatter } from '../../src/table/Felt.tsx';
 import { sessionStore } from '../../src/state/session.ts';
@@ -339,6 +339,41 @@ describe('Turn actions', () => {
     expect(mocks.callFunction).toHaveBeenLastCalledWith('play-move', { roomId: ROOM_ID, expectedVersion: 18, move: { type: 'use', rule: 'wandering-bard' } });
     await user.click(screen.getByRole('button', { name: 'Use Fortune Teller' }));
     expect(mocks.callFunction).toHaveBeenLastCalledWith('play-move', { roomId: ROOM_ID, expectedVersion: 18, move: { type: 'use', rule: 'fortune-teller' } });
+  });
+
+  it('Blindfolded Joust: plays my random first card by itself after a moment, once per view', async () => {
+    vi.useFakeTimers();
+    try {
+      const hints = { playable: [], canEndTurn: false, mustPlayRandom: true, usable: [] };
+      seed(midView({ version: 30, rules: ['r-blindfolded-joust'], hints }));
+      render(<Table />);
+      expect(mocks.callFunction).not.toHaveBeenCalled();
+      await act(async () => {
+        vi.advanceTimersByTime(AUTO_RANDOM_MS + 10);
+      });
+      expect(mocks.callFunction).toHaveBeenCalledTimes(1);
+      expect(mocks.callFunction).toHaveBeenLastCalledWith('play-move', { roomId: ROOM_ID, expectedVersion: 30, move: { type: 'play-random' } });
+      await act(async () => {
+        vi.advanceTimersByTime(AUTO_RANDOM_MS * 3);
+      });
+      expect(mocks.callFunction).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Blindfolded Joust: plays nothing by itself when it is not my move', async () => {
+    vi.useFakeTimers();
+    try {
+      seed(midView({ turn: { ...midView().turn, player: 'ben' }, rules: ['r-blindfolded-joust'], hints: { playable: [], canEndTurn: false, mustPlayRandom: false, usable: [] } }));
+      render(<Table />);
+      await act(async () => {
+        vi.advanceTimersByTime(AUTO_RANDOM_MS * 3);
+      });
+      expect(mocks.callFunction).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('with no plays left, End turn moves to one big button on the table', async () => {

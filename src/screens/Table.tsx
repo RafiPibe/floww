@@ -46,6 +46,9 @@ export const BUSY_TIMEOUT_MS = 4000;
 
 const WHEEL: CardId = 'r-fortunes-wheel';
 
+/** How long the "Play a random card" hint shows before the table plays it (Blindfolded Joust), in ms. */
+export const AUTO_RANDOM_MS = 1200;
+
 /** Delay between the turn sound and the draw sound when both come with the same view, in ms. */
 const DRAW_AFTER_TURN_MS = 180;
 
@@ -281,6 +284,22 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
     }
     release();
   }, [release]);
+
+  // Blindfolded Joust: my first play each turn must be a random card, so the table plays it for me a moment
+  // after the hint appears (long enough to see why). Once per view version; the button stays as a fallback
+  // if that move fails.
+  const autoRandomFor = useRef(-1);
+  const mustRandom = view !== null && !view.ended && view.hints.mustPlayRandom;
+  useEffect(() => {
+    if (!mustRandom || busy || autoRandomFor.current === viewVersion) return;
+    const timer = setTimeout(() => {
+      if (busyRef.current) return;
+      autoRandomFor.current = viewVersion;
+      playSound('play');
+      void send({ type: 'play-random' });
+    }, AUTO_RANDOM_MS);
+    return () => clearTimeout(timer);
+  }, [mustRandom, busy, viewVersion, send]);
 
   // After a play from my hand, the focus moves to the card that takes its place (or the hand when empty),
   // because the played card leaves the page.
