@@ -25,7 +25,7 @@ vi.mock('../../src/lib/realtime.ts', () => ({
 
 import { readFileSync } from 'node:fs';
 import { BUSY_TIMEOUT_MS, Table } from '../../src/screens/Table.tsx';
-import { seatPlayers } from '../../src/table/Opponents.tsx';
+import { MAX_HELD, seatPlayers } from '../../src/table/Opponents.tsx';
 import { scatter } from '../../src/table/Felt.tsx';
 import { sessionStore } from '../../src/state/session.ts';
 import type { PlayerView } from '../../supabase/functions/_shared/rules/types.ts';
@@ -88,6 +88,42 @@ describe('Arena seats and the discard pile', () => {
   it('lays each discarded card at its own fixed angle', () => {
     expect(scatter('a-pillage')).toEqual(scatter('a-pillage'));
     expect(scatter('a-pillage')).not.toEqual(scatter('a-lucky-find'));
+  });
+});
+
+describe('Opponents', () => {
+  it('hold their hidden hand as card backs fanned onto the table, one per card up to the cap, hidden from screen readers', () => {
+    const view = midView();
+    seed(view);
+    render(<Table />);
+    for (const p of view.players.filter((x) => x.id !== view.me)) {
+      const group = screen.getByRole('group', { name: new RegExp(`^${p.name}, ${p.handCount} card`) });
+      // Seated at the arena table: the fan on the felt, not the small one in the banner.
+      expect(within(group).queryByTestId('hand-backs')).toBeNull();
+      const held = within(group).queryByTestId('held-hand');
+      if (p.handCount === 0) expect(held).toBeNull();
+      else {
+        expect(held!.children).toHaveLength(Math.min(p.handCount, MAX_HELD));
+        expect(held).toHaveAttribute('aria-hidden', 'true');
+      }
+    }
+  });
+});
+
+describe('Discard pile', () => {
+  it('opens the whole pile, newest first, and Escape gives the focus back to the pile', async () => {
+    const view = midView({ discard: ['a-lucky-find', 'k-goose', 'a-pillage'] });
+    seed(view);
+    render(<Table />);
+    const pile = within(screen.getByRole('region', { name: 'Discard' })).getByRole('button', { name: /Pillage/ });
+    const user = userEvent.setup();
+    await user.click(pile);
+    const dialog = screen.getByRole('dialog', { name: /Discard pile/ });
+    const titles = [...dialog.querySelectorAll('.fl-card__title')].map((t) => t.textContent);
+    expect(titles).toEqual(['Pillage', 'Goose', 'Lucky Find']);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: /Discard pile/ })).toBeNull();
+    expect(pile).toHaveFocus();
   });
 });
 
@@ -297,6 +333,19 @@ describe('Turn actions', () => {
     expect(mocks.callFunction).toHaveBeenLastCalledWith('play-move', { roomId: ROOM_ID, expectedVersion: 18, move: { type: 'use', rule: 'wandering-bard' } });
     await user.click(screen.getByRole('button', { name: 'Use Fortune Teller' }));
     expect(mocks.callFunction).toHaveBeenLastCalledWith('play-move', { roomId: ROOM_ID, expectedVersion: 18, move: { type: 'use', rule: 'fortune-teller' } });
+  });
+
+  it('with no plays left, End turn moves to one big button on the table', async () => {
+    const user = userEvent.setup();
+    seed(midView({ version: 18, hints: { playable: [], canEndTurn: true, mustPlayRandom: false, usable: [] } }));
+    render(<Table />);
+    const buttons = screen.getAllByRole('button', { name: 'End turn' });
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).toHaveClass('fl-turn-btn--ready');
+    expect(within(screen.getByRole('region', { name: 'Turn' })).queryByRole('button', { name: 'End turn' })).toBeNull();
+    expect(screen.getByText('No plays left', { selector: '.fl-end-ready__note' })).toBeInTheDocument();
+    await user.click(buttons[0]!);
+    expect(mocks.callFunction).toHaveBeenLastCalledWith('play-move', { roomId: ROOM_ID, expectedVersion: 18, move: { type: 'end-turn' } });
   });
 
   it('a 409 reloads the view, shows the notice and keeps the hand usable', async () => {

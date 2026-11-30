@@ -62,6 +62,11 @@ button.fl-chip[aria-disabled='true'] {
   filter: saturate(0.55) brightness(0.92);
 }
 
+/* A card I cannot play now is clearly faded, so the playable ones stand out. */
+button.fl-card[aria-disabled='true'] {
+  filter: saturate(0.25) brightness(0.68);
+}
+
 /* Type label, art and title share one panel in the type color. */
 .fl-card__panel {
   position: relative;
@@ -172,9 +177,12 @@ button.fl-chip[aria-disabled='true'] {
   font-size: calc(var(--w) / 8.5);
   line-height: 1.15;
   color: var(--fl-parchment, #f3e6c8);
-  white-space: nowrap;
+  /* Long names take a second, balanced line before they are cut. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
+  text-wrap: balance;
 }
 
 .fl-card__text {
@@ -377,10 +385,7 @@ button.fl-chip:hover:not([aria-disabled='true']) {
 
 .fl-card--small .fl-card__title {
   font-size: calc(var(--w) / 9);
-  line-height: 1.24;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.15;
 }
 
 .fl-card--small .fl-card__text {

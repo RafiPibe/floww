@@ -21,15 +21,15 @@ export function scatter(id: CardId): CSSProperties {
 }
 
 /** A face-up table card. It moves between places with its card id; the Basic Rules slide to the Charter that way. */
-function TableCard({ id, width, wheel, onZoom, size = 'hand', shared = true }: { id: CardId; width: string; wheel: boolean; onZoom: OpenZoom; size?: 'hand' | 'small'; shared?: boolean }) {
+function TableCard({ id, width, wheel, onZoom, size = 'hand', shared = true, onOpen }: { id: CardId; width: string; wheel: boolean; onZoom: OpenZoom; size?: 'hand' | 'small'; shared?: boolean; onOpen?: () => void }) {
   return (
     <Movable id={id} shared={shared} arrive={shared}>
-      <Card id={id} size={size} wheel={wheel} style={w(width)} onActivate={() => onZoom(id, 'table')} />
+      <Card id={id} size={size} wheel={wheel} style={w(width)} onActivate={onOpen ?? (() => onZoom(id, 'table'))} />
     </Movable>
   );
 }
 
-export function Felt({ view, wheel, onZoom }: { view: PlayerView; wheel: boolean; onZoom: OpenZoom }) {
+export function Felt({ view, wheel, onZoom, onOpenDiscard }: { view: PlayerView; wheel: boolean; onZoom: OpenZoom; onOpenDiscard?: () => void }) {
   const start = view.rules.length === 0;
   const top = view.discard[view.discard.length - 1];
   // An Action reaches the pile from the Action overlay, which flies its own copy here.
@@ -91,7 +91,7 @@ export function Felt({ view, wheel, onZoom }: { view: PlayerView; wheel: boolean
                 </span>
               ))}
               <span className="fl-pile__top" style={scatter(top)}>
-                <TableCard key={top} id={top} size="small" width="var(--fl-pile-w)" wheel={wheel} onZoom={onZoom} shared={!topIsAction} />
+                <TableCard key={top} id={top} size="small" width="var(--fl-pile-w)" wheel={wheel} onZoom={onZoom} shared={!topIsAction} onOpen={onOpenDiscard} />
               </span>
             </div>
           ) : (

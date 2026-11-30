@@ -17,6 +17,7 @@ import { installAudioUnlock, play as playSound } from '../sound/sound.ts';
 import { ActionOverlay } from '../table/ActionOverlay.tsx';
 import { useAnnouncer } from '../table/announcer.ts';
 import { CardZoom } from '../table/CardZoom.tsx';
+import { DiscardView } from '../table/DiscardView.tsx';
 import { Felt } from '../table/Felt.tsx';
 import { GameLog } from '../table/GameLog.tsx';
 import { Hand } from '../table/Hand.tsx';
@@ -26,8 +27,9 @@ import { isLiveStep } from '../table/liveStep.ts';
 import { arrivals, loadMotionFeatures, TableMotionProvider, usePrefersReducedMotion, type Origin } from '../table/motion.tsx';
 import { Opponents, useRemovable } from '../table/Opponents.tsx';
 import { PromptModal } from '../table/PromptModal.tsx';
-import { StatusBar } from '../table/StatusBar.tsx';
+import { EndTurnReady, StatusBar } from '../table/StatusBar.tsx';
 import { Timer } from '../table/Timer.tsx';
+import { TurnBanner } from '../table/TurnBanner.tsx';
 import { WaitingBanner } from '../table/WaitingBanner.tsx';
 import { disabledReason } from '../table/reasons.ts';
 import type { ZoomFrom } from '../table/types.ts';
@@ -329,6 +331,20 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
     if (el && el.isConnected) el.focus();
   }, []);
 
+  // The whole discard pile, opened from the pile; the focus goes back to what opened it.
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const discardOpener = useRef<HTMLElement | null>(null);
+  const openDiscard = useCallback(() => {
+    discardOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setDiscardOpen(true);
+  }, []);
+  const closeDiscard = useCallback(() => {
+    setDiscardOpen(false);
+    const el = discardOpener.current;
+    discardOpener.current = null;
+    if (el && el.isConnected) el.focus();
+  }, []);
+
   // Removing a player who has been gone for more than 10 minutes. The server checks the time again.
   const [removing, setRemoving] = useState<Set<string>>(() => new Set());
   const remove = useCallback(async (target: string) => {
@@ -457,8 +473,9 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
         <div className="fl-arena">
           <Opponents seated view={view} online={online} wheel={wheel} onZoom={openZoom} removable={removable} removing={removing} onRemove={setConfirmRemove} />
           <div className="fl-felt-wrap">
-            <Felt view={view} wheel={wheel} onZoom={openZoom} />
+            <Felt view={view} wheel={wheel} onZoom={openZoom} onOpenDiscard={openDiscard} />
             <WaitingBanner view={view} />
+            <EndTurnReady view={view} busy={busy} onMove={(m) => void send(m)} />
           </div>
         </div>
       ) : (
@@ -484,8 +501,9 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
       )}
       {layout !== 'desktop' && (
         <div className="fl-felt-wrap">
-          <Felt view={view} wheel={wheel} onZoom={openZoom} />
+          <Felt view={view} wheel={wheel} onZoom={openZoom} onOpenDiscard={openDiscard} />
           <WaitingBanner view={view} />
+          <EndTurnReady view={view} busy={busy} onMove={(m) => void send(m)} />
         </div>
       )}
       <StatusBar
@@ -533,6 +551,7 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
       {/* The Action overlay and the win sequence: decoration only, below prompts, the notice and the zoom. */}
       <div className="fl-table__overlay" data-slot="overlay">
         <ActionOverlay view={view} wheel={wheel} onAnnounce={say} onOpenChange={setActionOpen} />
+        <TurnBanner view={view} />
         {won && <WinRise key={`${gameId}:${view.winner}`} view={view} wheel={wheel} onDone={finishWin} />}
       </div>
 
@@ -548,6 +567,7 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
           onClose={closeZoom}
         />
       )}
+      {discardOpen && <DiscardView cards={view.discard} wheel={wheel} onClose={closeDiscard} />}
       {leaving && (
         <ConfirmDialog
           title={LEAVE_TITLE}
