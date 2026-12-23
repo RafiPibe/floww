@@ -8,30 +8,30 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(12, 7, 3, 0.78);
+  background: rgba(9, 16, 48, 0.78);
   backdrop-filter: blur(3px);
-  color: var(--fl-parchment, #f3e6c8);
-  font-family: var(--fl-font-body, 'EB Garamond', Georgia, serif);
+  color: var(--fl-vellum);
+  font-family: var(--fl-font-body);
 }
 
 .fl-howto__close {
   min-height: 44px;
   padding: 0 20px;
-  border-radius: 999px;
-  border: 1px solid var(--fl-gold, #c9a227);
-  background: linear-gradient(180deg, #4b311e 0%, #372213 100%);
-  color: var(--fl-parchment, #f3e6c8);
-  font-size: 17px;
-  font-weight: 600;
+  border-radius: 0;
+  border: 0;
+  background: var(--fl-blue);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
   cursor: pointer;
 }
 
 .fl-howto__close:hover {
-  border-color: var(--fl-gold-bright, #e6c45a);
+  background: #2a4bb0;
 }
 
 .fl-howto__close:focus-visible {
-  outline: 3px solid var(--fl-gold-focus, #ffe08a);
+  outline: 3px solid var(--fl-gold-focus);
   outline-offset: 3px;
 }
 
@@ -42,10 +42,10 @@
   flex-direction: column;
   gap: 12px;
   padding: 14px 18px 18px;
-  border-radius: 12px;
-  border: 2px solid var(--fl-gold, #c9a227);
-  background: linear-gradient(180deg, #2f1d10 0%, #1f130a 100%);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+  border-radius: 0;
+  border: 3px solid var(--fl-gold);
+  background: var(--fl-lapis-deep);
+  box-shadow: 0 18px 40px rgba(4, 8, 30, 0.6);
   overflow-y: auto;
 }
 
@@ -58,10 +58,10 @@
 
 .fl-howto__title {
   margin: 0;
-  font-family: var(--fl-font-title, 'IM Fell English', Georgia, serif);
-  font-weight: 400;
+  font-family: var(--fl-font-body);
+  font-weight: 700;
   font-size: 28px;
-  color: var(--fl-gold-bright, #e6c45a);
+  color: var(--fl-gold-bright);
 }
 
 .fl-howto__progress {
@@ -73,8 +73,8 @@
 .fl-howto__bar {
   flex: 1 1 auto;
   height: 8px;
-  border-radius: 999px;
-  background: rgba(243, 230, 200, 0.15);
+  border-radius: 0;
+  background: rgba(244, 236, 216, 0.15);
   overflow: hidden;
 }
 
@@ -82,14 +82,14 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #b28b1c 0%, var(--fl-gold-bright, #e6c45a) 100%);
+  background: var(--fl-gold-bright);
   transition: width 220ms ease;
 }
 
 .fl-howto__count {
   flex: none;
   font-size: 15px;
-  color: #d9c49a;
+  color: #dcd3bd;
 }
 
 .fl-howto__body {
@@ -105,16 +105,16 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
-  border: 2px solid var(--fl-gold, #c9a227);
-  background: linear-gradient(180deg, #4b311e 0%, #372213 100%);
-  color: var(--fl-parchment, #f3e6c8);
+  border-radius: 0;
+  border: 2px solid var(--fl-gold);
+  background: var(--fl-blue);
+  color: var(--fl-vellum);
   cursor: pointer;
 }
 
 .fl-howto__arrow:hover:not(:disabled) {
-  border-color: var(--fl-gold-bright, #e6c45a);
-  background: linear-gradient(180deg, #5c3d26 0%, #462c1a 100%);
+  border-color: var(--fl-gold-bright);
+  background: #2a4bb0;
 }
 
 .fl-howto__arrow:disabled {
@@ -125,15 +125,15 @@
 .fl-howto__arrow--done {
   width: auto;
   padding: 0 18px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #deb942 0%, var(--fl-gold, #c9a227) 60%, #b28b1c 100%);
-  color: var(--fl-ink, #2b1d14);
-  font-size: 18px;
-  font-weight: 600;
+  border-radius: 0;
+  background: var(--fl-gold-bright);
+  color: var(--fl-ink);
+  font-size: 20px;
+  font-weight: 700;
 }
 
 .fl-howto__arrow:focus-visible {
-  outline: 3px solid var(--fl-gold-focus, #ffe08a);
+  outline: 3px solid var(--fl-gold-focus);
   outline-offset: 3px;
 }
 
@@ -147,10 +147,10 @@
 
 .fl-howto__step-title {
   margin: 0;
-  font-family: var(--fl-font-display, 'Germania One', 'IM Fell English', Georgia, serif);
-  font-weight: 400;
+  font-family: var(--fl-font-body);
+  font-weight: 700;
   font-size: 30px;
-  color: var(--fl-parchment, #f3e6c8);
+  color: var(--fl-vellum);
 }
 
 .fl-howto__shot {
@@ -159,9 +159,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
-  background: rgba(10, 6, 3, 0.55);
-  border: 1px solid rgba(201, 162, 39, 0.35);
+  border-radius: 0;
+  background: rgba(9, 16, 48, 0.55);
+  border: 1px solid rgba(200, 148, 42, 0.35);
   overflow: hidden;
 }
 
@@ -177,7 +177,7 @@
   text-align: center;
   font-size: 19px;
   line-height: 1.4;
-  color: var(--fl-parchment, #f3e6c8);
+  color: var(--fl-vellum);
 }
 
 /* Short screens (a phone held sideways): a shorter picture and smaller words, so a step fits without

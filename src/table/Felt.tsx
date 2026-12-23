@@ -1,4 +1,4 @@
-// The round felt table. At game start the Basic Rules sit alone in the middle and the Goal area waits for a
+// The middle of the table. At game start the Basic Rules sit alone in the middle and the Goal area waits for a
 // Goal. Once a New Rule is in play the Basic Rules move to the Charter on the left, the New Rules get the
 // middle, the Goal (two with Double Quest) sits to their right, and the deck and discard pile on the far right.
 import type { CSSProperties } from 'react';

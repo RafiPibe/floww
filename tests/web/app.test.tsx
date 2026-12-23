@@ -46,12 +46,12 @@ describe('App routes', () => {
 
 describe('theme', () => {
   it('maps card types to colors', () => {
-    expect(typeColor('rule')).toBe('#A86B10');
-    expect(typeColor('action')).toBe('#2F4F7F');
-    expect(typeColor('keeper')).toBe('#3F6B3A');
-    expect(typeColor('creeper')).toBe('#3B2347');
-    expect(typeColor('goal')).toBe('#B8321F');
-    expect(typeColor('basic')).toBe('#2B1D14');
+    expect(typeColor('rule')).toBe('#965709');
+    expect(typeColor('action')).toBe('#2546A8');
+    expect(typeColor('keeper')).toBe('#2C7350');
+    expect(typeColor('creeper')).toBe('#5B2A6E');
+    expect(typeColor('goal')).toBe('#B3261E');
+    expect(typeColor('basic')).toBe('#3A2C22');
   });
   it('labels card types', () => {
     expect(typeLabel('rule')).toBe('New Rule');

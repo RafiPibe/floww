@@ -252,8 +252,8 @@ describe('End screen', () => {
     await waitFor(() => expect(screen.getByTestId('end')).toBeInTheDocument(), { timeout: 4000 });
     const end = screen.getByTestId('end');
     const heading = within(end).getByRole('heading', { name: "Ben's Keepers and Creepers" });
-    expect(within(heading).getByText('Creepers')).toHaveStyle({ color: '#3B2347' });
-    expect(within(heading).getByText('Keepers')).toHaveStyle({ color: '#3F6B3A' });
+    expect(within(heading).getByText('Creepers')).toHaveStyle({ color: '#5B2A6E' });
+    expect(within(heading).getByText('Keepers')).toHaveStyle({ color: '#2C7350' });
     const cards = within(end).getByRole('region', { name: "Ben's Keepers and Creepers" });
     expect(within(cards).getByText('Sword', { selector: '.fl-card__title' })).toBeInTheDocument();
     expect(within(cards).getByText('Dragon', { selector: '.fl-card__title' })).toBeInTheDocument();

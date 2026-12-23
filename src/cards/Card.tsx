@@ -1,10 +1,10 @@
 import { useId, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { CARDS } from '../../supabase/functions/_shared/rules/cards/index.ts';
-import type { CardId, CardType } from '../../supabase/functions/_shared/rules/types.ts';
+import type { CardId } from '../../supabase/functions/_shared/rules/types.ts';
 import { typeColor, typeLabel, typeTextColor, typeWordColor } from '../theme.ts';
-import { ICONS, type IconKey } from './icons.ts';
-import { effectItems, faceOf, raiseNumerals, wheelFace, wheelRaises, type Face, type FaceItem } from './faces.ts';
+import { faceOf, raiseNumerals, wheelFace, wheelRaises, type Face } from './faces.ts';
 import { artFor } from './art.ts';
+import { Picture } from './Picture.tsx';
 import { play as playSound, playHover } from '../sound/sound.ts';
 import './card.css';
 
@@ -15,6 +15,8 @@ const WIDTH: Record<Exclude<CardSize, 'chip'>, number> = { small: 112, hand: 140
 /** Face text longer than this many characters is set a little smaller. */
 const LONG_EFFECT = 30;
 const LONG_FLAVOUR = 60;
+/** Card names longer than this are set a little smaller. */
+const LONG_NAME = 13;
 
 export interface CardProps {
   id: CardId;
@@ -29,28 +31,6 @@ export interface CardProps {
   wheel?: boolean;
 }
 
-export function Icon({ k, color, size, strokeWidth = 2.6 }: { k: IconKey; color: string; size: number; strokeWidth?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 48 48"
-      fill="none"
-      stroke={color}
-      strokeWidth={strokeWidth}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d={ICONS[k]} />
-    </svg>
-  );
-}
-
-// Icons sit on the type-colored art panel, so they are drawn in parchment; the face text below names the types.
-const PANEL_INK = '#F3E6C8';
-
 function FaceText({ face }: { face: Face }) {
   return (
     <>
@@ -63,27 +43,8 @@ function FaceText({ face }: { face: Face }) {
   );
 }
 
-const INK = '#2B1D14';
-
-/** Effects as icons with a label under each, joined by a plus on Goals. */
-function FaceItems({ items, join, compact }: { items: FaceItem[]; join: boolean; compact: boolean }) {
-  const out: ReactNode[] = [];
-  items.forEach((it, i) => {
-    if (i > 0 && join) out.push(<span key={`p${i}`} className="fl-card__items-plus" aria-hidden="true">+</span>);
-    out.push(
-      <span key={i} className="fl-card__item">
-        <Icon k={it.icon} color={INK} size={28} strokeWidth={3.2} />
-        <span className={it.label.type ? 'fl-card__word' : undefined} style={it.label.type ? { color: typeWordColor(it.label.type) } : undefined}>
-          {it.label.t}
-        </span>
-      </span>,
-    );
-  });
-  const cls = compact ? 'fl-card__items fl-card__items--compact' : 'fl-card__items';
-  return <span className={cls} data-testid="card-items">{out}</span>;
-}
-
-function ArtBox({ id, face, type, width }: { id: CardId; face: Face; type: CardType; width: number }) {
+/** The painted scene: the card's pictures, or the rule's number as large as one. */
+function Scene({ id, face }: { id: CardId; face: Face }) {
   const art = artFor(id);
   if (art) {
     return (
@@ -92,16 +53,10 @@ function ArtBox({ id, face, type, width }: { id: CardId; face: Face; type: CardT
       </span>
     );
   }
-  const isGoal = type === 'goal';
-  const size = Math.round(width * (face.icons.length > 1 ? 0.3 : 0.36) * (width < 130 ? 0.85 : 1));
-  const items: ReactNode[] = [];
-  face.icons.forEach((k, i) => {
-    if (i > 0 && isGoal) items.push(<span key={`p${i}`} className="fl-card__plus" aria-hidden="true">+</span>);
-    items.push(<Icon key={k + i} k={k} color={PANEL_INK} size={size} />);
-  });
+  const many = face.pictures.length + (face.badge ? 1 : 0) > 1;
   return (
-    <span className="fl-card__art" data-testid="card-art" data-icons={face.icons.length > 1 ? 'many' : undefined}>
-      {items}
+    <span className="fl-card__art" data-testid="card-art" data-many={many ? 'true' : undefined}>
+      {face.pictures.map((k) => <Picture key={k} k={k} />)}
       {face.badge && <span className="fl-card__badge" data-badge="">{face.badge}</span>}
     </span>
   );
@@ -141,41 +96,37 @@ export function Card({ id, size, onActivate, disabledReason, className, style, w
   let body: ReactNode;
   if (size === 'chip') {
     const chipStyle = { ...vars, ...style };
+    const chipCls = ['fl-chip', def.type === 'creeper' && 'fl-chip--creeper', className].filter(Boolean).join(' ');
     const inner = (
       <>
-        <Icon k={face.icons[0]!} color="#FFF8E8" size={18} strokeWidth={3} />
+        {face.pictures[0] && <Picture k={face.pictures[0]} />}
         <span>{def.name}</span>
         <span className="fl-chip__type">{typeLabel(def.type)}</span>
       </>
     );
     const chipName = `${def.name}, ${typeLabel(def.type)}`;
     body = interactive
-      ? <button className={['fl-chip', className].filter(Boolean).join(' ')} style={chipStyle} aria-label={chipName} {...buttonProps}>{inner}</button>
-      : <span role="group" aria-label={chipName} className={['fl-chip', className].filter(Boolean).join(' ')} style={chipStyle}>{inner}</span>;
+      ? <button className={chipCls} style={chipStyle} aria-label={chipName} {...buttonProps}>{inner}</button>
+      : <span role="group" aria-label={chipName} className={chipCls} style={chipStyle}>{inner}</span>;
   } else {
     const width = WIDTH[size];
     const isObject = def.type === 'keeper';
     const textLen = face.text.reduce((n, p) => n + p.t.length, 0);
     const long = textLen > (isObject ? LONG_FLAVOUR : LONG_EFFECT);
-    const textClass = ['fl-card__text', isObject && 'fl-card__text--flavour', long && 'fl-card__text--long']
-      .filter(Boolean).join(' ');
+    const textClass = ['fl-card__text', isObject && 'fl-card__text--flavour', long && 'fl-card__text--long'].filter(Boolean).join(' ');
+    const titleClass = ['fl-card__title', def.name.length > LONG_NAME && 'fl-card__title--long'].filter(Boolean).join(' ');
     const lines = isObject ? (size === 'small' ? 3 : 4) : (long ? 4 : 3);
-    const effect = effectItems(face, def.type);
     const cardStyle = { ...vars, '--w': `${width}px`, ...style } as CSSProperties;
     const inner = (
-      <>
-        <span className="fl-card__panel">
-          <span className="fl-card__banner">{typeLabel(def.type)}</span>
-          <ArtBox id={id} face={face} type={def.type} width={width} />
-          <span className="fl-card__title">{def.name}</span>
+      // A wrapper, because a button centres its content and the page must start at the top.
+      <span className="fl-card__page">
+        <Scene id={id} face={face} />
+        <span className={titleClass}>{def.name}</span>
+        <span className="fl-card__banner">{typeLabel(def.type)}</span>
+        <span className={textClass} style={{ '--lines': lines } as CSSProperties}>
+          <FaceText face={face} />
         </span>
-        {effect.items.length > 0 && <FaceItems items={effect.items} join={def.type === 'goal'} compact={!effect.only} />}
-        {!effect.only && (
-          <span className={textClass} style={{ '--lines': effect.items.length > 0 ? Math.min(lines, 2) : lines } as CSSProperties}>
-            <FaceText face={face} />
-          </span>
-        )}
-      </>
+      </span>
     );
     const cls = ['fl-card', `fl-card--${size}`, className].filter(Boolean).join(' ');
     body = interactive

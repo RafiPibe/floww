@@ -428,8 +428,8 @@ describe('Carried fixes', () => {
     expect(document.querySelector('.fl-card__rules')).toHaveTextContent('Replaces any other Muster rule');
   });
 
-  it('Creeper words on parchment use a purple that is clearly not the ink', () => {
-    expect(typeWordColor('creeper').toLowerCase()).not.toBe('#3b2347');
+  it('Creeper words on vellum use a purple that is clearly not the ink', () => {
+    expect(typeWordColor('creeper').toLowerCase()).not.toBe('#2a1c12');
     expect(typeWordColor('rule')).toBe(typeTextColor('rule'));
     expect(typeWordColor('keeper')).toBe(typeTextColor('keeper'));
   });

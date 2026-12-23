@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { callFunction, errorMessage, serverNow } from '../lib/api.ts';
 import { canStart } from '../lib/hostPick.ts';
 import { sessionStore, useSession } from '../state/session.ts';
+import { Picture } from '../cards/Picture.tsx';
 import { ErrorLine, useClock } from './shared.tsx';
 import './screens.css';
 
@@ -108,7 +109,7 @@ export function Lobby() {
                   </span>
                   {p.userId === room.hostId && (
                     <span className="fl-crown" role="img" aria-label="Host">
-                      {'♛'}
+                      <Picture k="crown" />
                     </span>
                   )}
                   {/* The word is the label; the dot before it only repeats it. */}

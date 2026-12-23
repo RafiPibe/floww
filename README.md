@@ -45,7 +45,7 @@ node scripts/howto-shots.mjs
 
 ## On the table
 
-- Other players sit around the felt with their cards fanned face down, so you can see how many each one holds.
+- Other players sit around the table with their cards fanned face down, so you can see how many each one holds.
 - Click the discard pile to see every card in it, newest first.
 - Click any card to see it up close.
 - When an Action card is played, everyone sees it in the middle, with the current Goal on the left and each player's Keepers on the right.
@@ -66,9 +66,9 @@ node scripts/howto-shots.mjs
 
 ```
 src/                       web app
-  cards/                   card faces, icons, art slot
+  cards/                   card faces, pictures, art slot
   screens/                 Home, Lobby, Table, End
-  table/                   the game table: felt, hand, opponents, log, prompts, How to play guide
+  table/                   the game table: rules and piles, hand, opponents, log, prompts, How to play guide
   howto/                   screenshots for the How to play guide
   sound/                   sound effects
   state/                   session store
