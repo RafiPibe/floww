@@ -35,7 +35,7 @@ export function RotateNotice() {
     <>
       <div className="fl-rotate-space" aria-hidden="true" />
       <div className="fl-rotate" role="note" data-testid="rotate-notice">
-        <svg className="fl-rotate__icon" width="40" height="40" viewBox="0 0 48 48" fill="none" stroke="#E6C45A" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+        <svg className="fl-rotate__icon" width="40" height="40" viewBox="0 0 48 48" fill="none" stroke="#F0CF72" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
           <rect x="14" y="6" width="20" height="34" rx="3" />
           <path d="M21 35h6" />
           <path d="M38 14a14 14 0 0 1 4 10" />

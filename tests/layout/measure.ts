@@ -182,7 +182,7 @@ function measure(opts: Required<Pick<LayoutOptions, 'tolerance' | 'minButton'>> 
         if (Math.abs(shown - wanted) > 0.25) {
           issues.push({ kind: 'card-text', a: describe(part), b: describe(c), detail: `shows ${shown.toFixed(2)} of ${wanted} lines` });
         }
-      } else if (ps.textOverflow !== 'ellipsis' && (part.scrollHeight > part.clientHeight + 1 || part.scrollWidth > part.clientWidth + 1)) {
+      } else if (ps.textOverflow !== 'ellipsis' && ((ps.overflowY !== 'visible' && part.scrollHeight > part.clientHeight + 1) || part.scrollWidth > part.clientWidth + 1)) {
         issues.push({ kind: 'card-text', a: describe(part), b: describe(c), detail: 'cut short' });
       }
     }

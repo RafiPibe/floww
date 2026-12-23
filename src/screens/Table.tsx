@@ -36,7 +36,6 @@ import { disabledReason } from '../table/reasons.ts';
 import type { ZoomFrom } from '../table/types.ts';
 import { WinRise } from '../table/WinRise.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
-import { CandleMark } from './shared.tsx';
 import { RotateNotice } from './RotateNotice.tsx';
 import '../table/table.css';
 
@@ -462,7 +461,6 @@ export function Table({ onWinDone, onLeft }: TableProps = {}) {
     >
       <header className="fl-table__header">
         <div className="fl-table__brand">
-          <CandleMark size={30} />
           <h1 className="fl-table__title">Floww</h1>
           <span className="fl-table__room">Room {room?.code}</span>
         </div>

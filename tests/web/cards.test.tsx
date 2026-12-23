@@ -8,8 +8,8 @@ vi.mock('../../src/cards/art.ts', () => ({
   artFor: (id: string) => artState.urls[id] ?? null,
 }));
 
-import { FACES, effectItems, wheelFace } from '../../src/cards/faces.ts';
-import { ICONS } from '../../src/cards/icons.ts';
+import { FACES, wheelFace } from '../../src/cards/faces.ts';
+import { PICTURES } from '../../src/cards/pictures.ts';
 import { Card, CardBack } from '../../src/cards/Card.tsx';
 import { typeWordColor } from '../../src/theme.ts';
 
@@ -19,33 +19,34 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('card faces', () => {
-  test('every one of the 101 card ids has a face, and every icon key exists', () => {
+  test('every one of the 101 card ids has a face, and every picture exists', () => {
     expect(ALL_CARD_IDS).toHaveLength(101);
     expect(Object.keys(FACES).sort()).toEqual([...ALL_CARD_IDS].sort());
     for (const id of ALL_CARD_IDS) {
       const face = FACES[id]!;
-      expect(face.icons.length, id).toBeGreaterThan(0);
-      for (const key of face.icons) expect(ICONS[key], `${id}: ${key}`).toMatch(/^M/);
+      // The scene is never empty: a picture, a number, or both.
+      expect(face.pictures.length + (face.badge ? 1 : 0), id).toBeGreaterThan(0);
+      for (const key of face.pictures) expect(PICTURES[key]?.length, `${id}: ${key}`).toBeGreaterThan(0);
       expect(face.text.map(p => p.t).join('').trim().length, id).toBeGreaterThan(0);
     }
   });
 
-  test('keepers show one own icon and their plain line from the card data', () => {
+  test('keepers show one own picture and their plain line from the card data', () => {
     for (const id of ALL_CARD_IDS) {
       const def = CARDS[id]!;
       if (def.type !== 'keeper') continue;
       const face = FACES[id]!;
-      expect(face.icons, id).toEqual([id.slice(2)]);
+      expect(face.pictures, id).toEqual([id.slice(2)]);
       expect(face.text, id).toHaveLength(1);
       expect(face.text[0]!.type, id).toBeUndefined();
       expect(def.text.startsWith(face.text[0]!.t), id).toBe(true);
     }
   });
 
-  test('creepers show their own icon and a short, complete effect', () => {
+  test('creepers show their own picture and a short, complete effect', () => {
     const plain = (id: string) => FACES[id]!.text.map(p => p.t).join('');
     for (const id of ['c-plague', 'c-taxes', 'c-dragon', 'c-curse']) {
-      expect(FACES[id]!.icons, id).toEqual([id.slice(2)]);
+      expect(FACES[id]!.pictures, id).toEqual([id.slice(2)]);
     }
     expect(plain('c-plague')).toBe('Turn start: discard another Keeper or Creeper, else the Plague');
     expect(plain('c-taxes')).toBe('With Gold: both discarded');
@@ -77,8 +78,7 @@ describe('card faces', () => {
       if (def.type !== 'goal' || def.goal?.kind !== 'pair') continue;
       const [a, b] = def.goal.cards;
       const face = FACES[id]!;
-      expect(face.icons, id).toEqual(['quest']);
-      expect(face.items?.map(it => it.icon), id).toEqual([a.slice(2), b.slice(2)]);
+      expect(face.pictures, id).toEqual([a.slice(2), b.slice(2)]);
       expect(face.text, id).toEqual([
         { t: CARDS[a]!.name, type: CARDS[a]!.type },
         { t: ' + ' },
@@ -111,68 +111,29 @@ describe('card faces', () => {
   });
 });
 
-describe('effect icons under the art', () => {
-  const icons = (id: string) => {
-    const r = effectItems(FACES[id]!, CARDS[id]!.type);
-    return { only: r.only, items: r.items.map(it => `${it.icon}:${it.label.t}`) };
-  };
-
-  test('a short face says it all in one icon and label', () => {
-    expect(icons('r-muster-two')).toEqual({ only: true, items: ['draw:Draw 2'] });
-    expect(icons('r-small-keep')).toEqual({ only: true, items: ['keep:Keeper limit 2'] });
-    expect(icons('a-lucky-find')).toEqual({ only: true, items: ['draw:Draw 3'] });
-  });
-
-  test('longer faces get a row of draw, play and Keeper icons above the text, in reading order', () => {
-    expect(icons('a-royal-bounty')).toEqual({ only: false, items: ['draw:Draw 3', 'play:Play 2'] });
-    expect(icons('a-fair-trade')).toEqual({ only: false, items: ['keep:Keeper'] });
-    expect(icons('c-taxes')).toEqual({ only: false, items: ['gold:Gold'] });
-  });
-
-  test('"in play" is not a play, Keepers are dropped first past three, and Keeper cards get none', () => {
-    expect(icons('r-double-quest').items).toEqual([]);
-    expect(icons('r-tavern-night').items).toEqual(['ale:Ale', 'draw:Draw +1', 'play:Play +1']);
-    expect(icons('k-sword').items).toEqual([]);
-  });
-
-  test('a card with icons and text shows both', () => {
-    render(<Card id="a-fair-trade" size="hand" />);
-    expect(screen.getByTestId('card-items').className).toContain('fl-card__items--compact');
-    expect(screen.getByText(/with a player/)).toBeInTheDocument();
-  });
-});
-
 describe('Card component', () => {
-  test('Card renders the type name, the title, the badge and the effect label', () => {
+  test('Card renders the type name, the title, the badge and the effect', () => {
     render(<Card id="r-small-keep" size="hand" />);
     expect(screen.getByText('New Rule')).toBeInTheDocument();
     expect(screen.getByText('Small Keep')).toBeInTheDocument();
-    // A short face reads as one icon and its label.
-    expect(within(screen.getByTestId('card-items')).getByText('Keeper limit 2')).toBeInTheDocument();
+    expect(screen.getByText('Keeper', { selector: '.fl-card__word' }).parentElement).toHaveTextContent('Keeper limit 2');
     expect(screen.getByText('2', { selector: '[data-badge]' })).toBeInTheDocument();
   });
 
-  test('a goal shows its needed cards under the art as icons with labels, joined by a plus', () => {
+  test('a goal shows the pictures of its two cards in the scene and names them below', () => {
     render(<Card id="g-slay-the-dragon" size="small" />);
     expect(screen.getByText('Goal')).toBeInTheDocument();
-    const items = screen.getByTestId('card-items');
-    expect(items.querySelectorAll('svg')).toHaveLength(2);
-    expect(within(items).getByText('+')).toBeInTheDocument();
-    expect(within(items).getByText('Sword')).toHaveStyle({ color: typeWordColor('keeper') });
+    expect(screen.getByTestId('card-art').querySelectorAll('svg')).toHaveLength(2);
+    expect(screen.getByText('Sword')).toHaveStyle({ color: typeWordColor('keeper') });
     // Creeper words use the brighter word purple, so they do not look like ink.
-    expect(within(items).getByText('Dragon')).toHaveStyle({ color: typeWordColor('creeper') });
-    // The art panel holds one parchment goal emblem.
-    const art = screen.getByTestId('card-art');
-    expect(art.querySelectorAll('svg')).toHaveLength(1);
-    expect(art.querySelector('svg')!.getAttribute('stroke')).toBe('#F3E6C8');
+    expect(screen.getByText('Dragon')).toHaveStyle({ color: typeWordColor('creeper') });
   });
 
-  test('Basic Rules shows Draw 1 and Play 1 as icons with labels', () => {
-    render(<Card id="basic-rules" size="hand" />);
-    const items = screen.getByTestId('card-items');
-    expect(within(items).getByText('Draw 1')).toBeInTheDocument();
-    expect(within(items).getByText('Play 1')).toBeInTheDocument();
-    expect(items.querySelectorAll('svg')).toHaveLength(2);
+  test('a rule about a number shows the number in the scene, with no picture', () => {
+    render(<Card id="r-muster-two" size="hand" />);
+    const art = screen.getByTestId('card-art');
+    expect(within(art).getByText('2')).toBeInTheDocument();
+    expect(art.querySelector('svg')).toBeNull();
   });
 
   test('large adds the full rules text', () => {
@@ -185,7 +146,7 @@ describe('Card component', () => {
     expect(real.artFor('no-such-card')).toBeNull();
   });
 
-  test('Card shows an art file instead of icons when artFor returns one', () => {
+  test('Card shows an art file instead of the picture when artFor returns one', () => {
     artState.urls['k-sword'] = '/art/k-sword.png';
     render(<Card id="k-sword" size="hand" />);
     const art = screen.getByTestId('card-art');
@@ -265,8 +226,7 @@ describe("Fortune's Wheel on card faces", () => {
 
   test('Card with wheel leaves the Basic Rules and Goals alone', () => {
     render(<><Card id="basic-rules" size="large" wheel /><Card id="g-dragons-hoard" size="hand" wheel /></>);
-    expect(screen.getByText('Draw 1')).toBeInTheDocument();
-    expect(screen.getByText('Play 1')).toBeInTheDocument();
+    expect(screen.getByText('Draw 1, Play 1')).toBeInTheDocument();
     expect(screen.getByText(CARDS['basic-rules']!.text)).toBeInTheDocument();
     expect(screen.getByText('5', { selector: '[data-badge]' })).toBeInTheDocument();
   });

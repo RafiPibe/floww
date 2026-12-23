@@ -1,4 +1,4 @@
-/* Home, Room and Lobby. Dark tavern wood behind, a parchment panel in front. */
+/* Home, Room and Lobby: a vellum page in a gold frame. */
 .fl-page {
   min-height: 100vh;
   display: flex;
@@ -16,65 +16,42 @@
   gap: 8px;
 }
 
-.fl-candle-mark {
-  filter: drop-shadow(0 0 12px rgba(255, 195, 85, 0.65));
-}
-
 .fl-title {
-  font-family: var(--fl-font-title, 'IM Fell English', Georgia, 'Times New Roman', serif);
+  font-family: var(--fl-font-display);
   font-weight: 400;
   font-size: clamp(48px, 9vw, 84px);
   line-height: 1;
   margin: 0;
-  color: var(--fl-parchment, #f3e6c8);
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.55), 0 0 32px rgba(255, 190, 90, 0.35);
+  color: #f7dc85;
+}
+
+/* Every page opens with a painted initial. */
+.fl-title::first-letter {
+  color: #fbe7a6;
+  background: var(--fl-red-bright);
+  border: 0.07em solid var(--fl-gold);
+  padding: 0 0.1em;
+  margin-right: 0.05em;
+}
+
+.fl-title + .fl-tagline {
+  margin-top: 0.8em;
 }
 
 .fl-tagline {
   margin: 0;
   text-align: center;
-  font-style: italic;
-  font-size: 20px;
-  color: #ebdcb9;
-}
-
-.fl-ornament {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 160px;
-  height: 10px;
-  margin-top: 2px;
-}
-
-.fl-ornament::before,
-.fl-ornament::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-}
-
-.fl-ornament::before {
-  background: linear-gradient(90deg, transparent, rgba(201, 162, 39, 0.72));
-}
-
-.fl-ornament::after {
-  background: linear-gradient(90deg, rgba(201, 162, 39, 0.72), transparent);
+  font-size: 22px;
+  color: #e8dfc9;
 }
 
 .fl-panel {
   width: min(480px, 100%);
-  background: radial-gradient(ellipse at 50% 0%, var(--fl-parchment-light, #fbf3de) 0%, var(--fl-parchment, #f3e6c8) 62%, var(--fl-parchment-deep, #e6d4ae) 100%);
-  color: var(--fl-ink, #2b1d14);
-  border: 2px solid var(--fl-gold, #c9a227);
-  border-radius: 12px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 250, 236, 0.85),
-    inset 0 0 28px rgba(138, 100, 42, 0.16),
-    0 0 0 4px #4a2e1a,
-    0 0 0 5px rgba(201, 162, 39, 0.42),
-    0 18px 44px rgba(0, 0, 0, 0.58);
+  background: var(--fl-vellum);
+  color: var(--fl-ink);
+  border: 7px solid var(--fl-gold);
+  border-radius: 0;
+  box-shadow: 0 18px 44px rgba(4, 8, 30, 0.6);
   padding: 24px 26px;
   display: flex;
   flex-direction: column;
@@ -82,8 +59,8 @@
 }
 
 .fl-panel h2 {
-  font-family: var(--fl-font-title, 'IM Fell English', Georgia, 'Times New Roman', serif);
-  font-weight: 400;
+  font-family: var(--fl-font-body);
+  font-weight: 700;
   font-size: 28px;
   margin: 0;
 }
@@ -96,51 +73,48 @@
 
 .fl-field label,
 .fl-label {
-  font-weight: 600;
+  font-weight: 700;
   font-size: 18px;
 }
 
 .fl-label--caps {
-  font-size: 13px;
+  font-size: 17px;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--fl-ink-soft, #5a3a22);
+  color: var(--fl-ink-soft);
 }
 
 .fl-input {
   min-height: 44px;
   padding: 6px 12px;
   font: inherit;
-  font-size: 20px;
-  color: var(--fl-ink, #2b1d14);
-  background: #fffcf3;
-  border: 2px solid #7c5636;
-  border-radius: 6px;
-  box-shadow: inset 0 2px 4px rgba(43, 29, 20, 0.08);
+  font-size: 21px;
+  color: var(--fl-ink);
+  background: var(--fl-vellum-light);
+  border: 1.5px solid #6b5540;
+  border-radius: 0;
   transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
 }
 
 .fl-input::placeholder {
-  color: rgba(90, 58, 34, 0.52);
+  color: rgba(92, 70, 50, 0.52);
   font-style: italic;
 }
 
 .fl-input:focus {
-  border-color: var(--fl-ink-soft, #5a3a22);
+  border-color: var(--fl-ink-soft);
   background: #ffffff;
 }
 
 .fl-input.fl-code {
+  font-family: Georgia, 'Times New Roman', serif;
   letter-spacing: 0.3em;
-  text-transform: uppercase;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .fl-input.fl-code::placeholder {
   letter-spacing: 0.3em;
   font-style: normal;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .fl-row {
@@ -157,21 +131,19 @@
 .fl-btn {
   min-height: 44px;
   padding: 8px 18px;
-  font-size: 19px;
-  font-weight: 600;
-  color: var(--fl-ink, #2b1d14);
-  background: linear-gradient(180deg, #deb942 0%, var(--fl-gold, #c9a227) 56%, #b28b1c 100%);
-  border: 2px solid var(--fl-ink-soft, #5a3a22);
-  border-radius: 6px;
-  box-shadow: inset 0 1px 0 rgba(255, 248, 220, 0.55), 0 2px 6px rgba(43, 29, 20, 0.25);
+  font-size: 20px;
+  font-weight: 700;
+  color: #fff3cf;
+  background: var(--fl-red);
+  border: 0;
+  border-radius: 0;
   cursor: pointer;
-  transition: background 140ms ease, transform 120ms ease, box-shadow 140ms ease;
+  transition: background 140ms ease, transform 120ms ease;
 }
 
 .fl-btn:hover:not(:disabled) {
-  background: linear-gradient(180deg, #e7c655 0%, #d4ae33 56%, #bd9522 100%);
+  background: #b92a21;
   transform: translateY(-1px);
-  box-shadow: inset 0 1px 0 rgba(255, 248, 220, 0.65), 0 4px 10px rgba(43, 29, 20, 0.3);
 }
 
 .fl-btn:active:not(:disabled) {
@@ -192,19 +164,16 @@
 }
 
 .fl-btn.fl-secondary {
-  background: rgba(90, 58, 34, 0.06);
-  border-color: #765031;
-  box-shadow: none;
+  background: var(--fl-blue);
 }
 
 .fl-btn.fl-secondary:hover:not(:disabled) {
-  background: rgba(90, 58, 34, 0.14);
-  box-shadow: 0 2px 6px rgba(43, 29, 20, 0.12);
+  background: #2a4bb0;
 }
 
 .fl-divider {
   border: 0;
-  border-top: 1px solid var(--fl-ink-soft, #5a3a22);
+  border-top: 1px solid var(--fl-ink-soft);
   opacity: 0.35;
   width: 100%;
   margin: 0;
@@ -214,7 +183,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  color: #6c4a2b;
+  color: var(--fl-ink-soft);
   font-style: italic;
   font-size: 16px;
 }
@@ -224,29 +193,29 @@
   content: '';
   flex: 1;
   height: 1px;
-  background: rgba(90, 58, 34, 0.3);
+  background: rgba(92, 70, 50, 0.3);
 }
 
 .fl-error {
   margin: 0;
   overflow-wrap: anywhere;
   padding: 8px 12px;
-  color: #7a1f12;
+  color: #8a1a13;
   background: #fbe3dc;
-  border: 1px solid #b8321f;
-  border-radius: 6px;
-  font-weight: 600;
+  border: 1px solid var(--fl-red-bright);
+  border-radius: 0;
+  font-weight: 700;
 }
 
 .fl-hint {
   margin: 0;
   font-size: 17px;
-  color: #4a311e;
+  color: var(--fl-ink-soft);
 }
 
 .fl-hint--ok {
-  color: #2d5428;
-  font-weight: 600;
+  color: #1e5a3c;
+  font-weight: 700;
 }
 
 .fl-code-card {
@@ -254,17 +223,19 @@
   flex-direction: column;
   gap: 8px;
   padding: 12px 14px;
-  border-radius: 8px;
-  background: rgba(90, 58, 34, 0.06);
-  border: 1px solid rgba(138, 106, 62, 0.32);
+  border-radius: 0;
+  background: rgba(92, 70, 50, 0.06);
+  border: 1px solid rgba(92, 70, 50, 0.32);
 }
 
+/* A room code is copied letter by letter, so it is never in a medieval face. */
 .fl-code-badge {
-  font-family: var(--fl-font-title, 'IM Fell English', Georgia, 'Times New Roman', serif);
-  font-size: 46px;
-  letter-spacing: 0.25em;
-  line-height: 1;
-  color: var(--fl-ink, #2b1d14);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 40px;
+  letter-spacing: 0.2em;
+  line-height: 1.1;
+  color: var(--fl-ink);
+  font-weight: 700;
 }
 
 .fl-code-line {
@@ -290,29 +261,30 @@
   gap: 10px;
   min-height: 44px;
   padding: 6px 12px;
-  background: #fffaf0;
-  border: 1px solid rgba(90, 58, 34, 0.28);
-  border-radius: 6px;
-  box-shadow: 0 1px 2px rgba(43, 29, 20, 0.06);
+  background: var(--fl-vellum-light);
+  border: 1px solid rgba(92, 70, 50, 0.28);
+  border-radius: 0;
   font-size: 20px;
 }
 
 .fl-player--me {
-  background: #fff6dc;
-  border-color: rgba(201, 162, 39, 0.7);
+  background: #fff;
+  border-color: var(--fl-gold);
 }
 
 .fl-player .fl-seat {
   width: 26px;
   height: 26px;
-  border-radius: 50%;
+  border-radius: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(90, 58, 34, 0.11);
-  font-size: 14px;
-  font-weight: 700;
-  opacity: 0.9;
+  background: var(--fl-red-bright);
+  font-size: 16px;
+  font-weight: 400;
+  opacity: 1;
+  color: #fbe7a6;
+  font-family: var(--fl-font-display);
 }
 
 .fl-player .fl-name {
@@ -321,8 +293,8 @@
 }
 
 .fl-crown {
-  font-size: 22px;
-  color: #8a6a00;
+  width: 28px;
+  height: 28px;
 }
 
 /* The online word with its dot, in a column of its own at the end of the row, so the names line up and the
@@ -335,9 +307,9 @@
   gap: 6px;
   min-width: 6.2em;
   padding: 2px 10px;
-  border-radius: 999px;
-  background: rgba(90, 58, 34, 0.08);
-  font-size: 16px;
+  border-radius: 0;
+  background: transparent;
+  font-size: 17px;
   white-space: nowrap;
 }
 
@@ -347,19 +319,19 @@
   width: 11px;
   height: 11px;
   border-radius: 50%;
-  border: 2px solid var(--fl-ink-soft, #5a3a22);
+  border: 2px solid var(--fl-ink-soft);
   background: transparent;
 }
 
 .fl-dot.fl-on {
-  background: rgba(63, 107, 58, 0.14);
-  color: #244720;
-  font-weight: 600;
+  background: transparent;
+  color: #1e5a3c;
+  font-weight: 700;
 }
 
 .fl-dot.fl-on::before {
-  background: var(--fl-felt, #3f6b3a);
-  border-color: var(--fl-felt-dark, #22401f);
+  background: var(--fl-green);
+  border-color: var(--fl-green);
 }
 
 .fl-timer-pick {
@@ -372,7 +344,7 @@
 }
 
 .fl-timer-pick legend {
-  font-weight: 600;
+  font-weight: 700;
   margin-bottom: 6px;
   padding: 0;
 }
@@ -385,34 +357,34 @@
   gap: 8px;
   min-height: 44px;
   padding: 4px 14px;
-  background: rgba(255, 250, 240, 0.65);
-  border: 2px solid rgba(90, 58, 34, 0.45);
-  border-radius: 6px;
+  background: var(--fl-vellum-light);
+  border: 1.5px solid rgba(92, 70, 50, 0.5);
+  border-radius: 0;
   cursor: pointer;
-  font-size: 19px;
+  font-size: 20px;
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 
 .fl-choice:hover {
-  border-color: var(--fl-ink-soft, #5a3a22);
+  border-color: var(--fl-ink-soft);
 }
 
 .fl-choice:has(input:checked) {
-  background: linear-gradient(180deg, #deb942 0%, var(--fl-gold, #c9a227) 60%, #b28b1c 100%);
-  border-color: var(--fl-ink-soft, #5a3a22);
-  box-shadow: inset 0 1px 0 rgba(255, 248, 220, 0.45);
-  font-weight: 600;
+  background: var(--fl-blue);
+  border-color: var(--fl-blue);
+  color: #fff;
+  font-weight: 700;
 }
 
 .fl-choice:has(input:focus-visible) {
-  outline: 3px solid #2f4f7f;
+  outline: 3px solid var(--fl-blue);
   outline-offset: 2px;
 }
 
 .fl-choice input {
   width: 20px;
   height: 20px;
-  accent-color: var(--fl-ink, #2b1d14);
+  accent-color: var(--fl-gold);
 }
 
 .fl-actions {
@@ -422,13 +394,13 @@
 }
 
 .fl-center {
-  color: var(--fl-parchment, #f3e6c8);
+  color: var(--fl-vellum);
   font-size: 22px;
   font-style: italic;
 }
 
 .fl-link {
-  color: var(--fl-parchment, #f3e6c8);
+  color: var(--fl-vellum);
   font-size: 19px;
 }
 
@@ -437,25 +409,23 @@
   align-items: center;
   min-height: 44px;
   padding: 10px 20px;
-  border-radius: 999px;
-  border: 1px solid rgba(201, 162, 39, 0.55);
-  background: rgba(20, 12, 6, 0.58);
+  border-radius: 0;
+  border: 1.5px solid var(--fl-gold);
+  background: var(--fl-lapis-deep);
   text-decoration: none;
   transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
 
 .fl-link-pill:hover {
-  border-color: var(--fl-gold-bright, #e6c45a);
-  background: rgba(42, 26, 16, 0.78);
-  box-shadow: 0 0 16px rgba(230, 196, 90, 0.2);
+  background: var(--fl-blue);
 }
 
 .fl-page a:focus-visible,
 .fl-page button:focus-visible,
 .fl-page input:focus-visible {
-  outline: 3px solid #2f4f7f;
+  outline: 3px solid var(--fl-blue);
   outline-offset: 2px;
-  box-shadow: 0 0 0 5px var(--fl-parchment, #f3e6c8);
+  box-shadow: 0 0 0 5px var(--fl-vellum);
 }
 
 @media (max-width: 520px) {
@@ -472,13 +442,12 @@
 
 /* A dangerous choice, such as leaving a game. White on deep red is about 6.9:1. */
 .fl-btn.fl-danger {
-  background: linear-gradient(180deg, #a72e1d 0%, #862013 100%);
-  border-color: #5a1a0e;
-  color: #fff8e8;
+  background: #7d1711;
+  color: #fff;
 }
 
 .fl-btn.fl-danger:hover:not(:disabled) {
-  background: linear-gradient(180deg, #b83422 0%, #992617 100%);
+  background: var(--fl-red);
 }
 
 /* The yes or no dialog. Above prompts (40), the notice (45) and the zoom (50). */
@@ -490,7 +459,7 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(12, 7, 3, 0.72);
+  background: rgba(9, 16, 48, 0.72);
   backdrop-filter: blur(3px);
 }
 
@@ -500,14 +469,11 @@
   flex-direction: column;
   gap: 14px;
   padding: 22px 24px 20px;
-  border-radius: 12px;
-  background: radial-gradient(ellipse at 50% 0%, var(--fl-parchment-light, #fbf3de) 0%, var(--fl-parchment, #f3e6c8) 62%, var(--fl-parchment-deep, #e6d4ae) 100%);
-  color: var(--fl-ink, #2b1d14);
-  border: 2px solid var(--fl-gold, #c9a227);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 250, 236, 0.85),
-    0 0 0 4px #4a2e1a,
-    0 18px 44px rgba(0, 0, 0, 0.6);
+  border-radius: 0;
+  background: var(--fl-vellum);
+  color: var(--fl-ink);
+  border: 6px solid var(--fl-gold);
+  box-shadow: 0 18px 44px rgba(4, 8, 30, 0.7);
 }
 
 .fl-confirm__box:focus {
@@ -516,8 +482,8 @@
 
 .fl-confirm__title {
   margin: 0;
-  font-family: var(--fl-font-title, 'IM Fell English', Georgia, 'Times New Roman', serif);
-  font-weight: 400;
+  font-family: var(--fl-font-body);
+  font-weight: 700;
   font-size: 30px;
 }
 
@@ -531,9 +497,9 @@
 }
 
 .fl-confirm button:focus-visible {
-  outline: 3px solid #2f4f7f;
+  outline: 3px solid var(--fl-blue);
   outline-offset: 2px;
-  box-shadow: 0 0 0 5px var(--fl-parchment, #f3e6c8);
+  box-shadow: 0 0 0 5px var(--fl-vellum);
 }
 
 /* The connection banner, over every screen. */
@@ -549,11 +515,11 @@
   align-items: center;
   gap: 14px;
   padding: 8px 10px 8px 18px;
-  border-radius: 10px;
-  background: linear-gradient(180deg, #432b1a 0%, #311f12 100%);
-  color: var(--fl-parchment, #f3e6c8);
-  border: 2px solid var(--fl-gold, #c9a227);
-  box-shadow: inset 0 1px 0 rgba(255, 248, 220, 0.14), 0 10px 24px rgba(0, 0, 0, 0.55);
+  border-radius: 0;
+  background: var(--fl-vellum);
+  color: var(--fl-ink);
+  border: 3px solid var(--fl-gold);
+  box-shadow: 0 10px 24px rgba(4, 8, 30, 0.6);
   font-size: 18px;
 }
 
@@ -562,7 +528,7 @@
 }
 
 .fl-banner button:focus-visible {
-  outline: 3px solid var(--fl-gold-focus, #ffe08a);
+  outline: 3px solid var(--fl-blue);
   outline-offset: 2px;
 }
 
@@ -570,11 +536,10 @@
 .fl-end__title {
   text-align: center;
   font-size: clamp(40px, 7vw, 76px);
-  text-shadow: 0 3px 6px rgba(0, 0, 0, 0.55), 0 0 34px rgba(230, 196, 90, 0.45);
 }
 
 .fl-end[data-ended='win'] .fl-end__title {
-  color: var(--fl-gold-bright, #e6c45a);
+  color: var(--fl-gold-bright);
 }
 
 .fl-end .fl-tagline {
@@ -599,9 +564,9 @@
   align-items: center;
   gap: 10px;
   padding: 14px 18px;
-  border-radius: 10px;
-  background: rgba(90, 58, 34, 0.055);
-  border: 1px solid rgba(138, 106, 62, 0.28);
+  border-radius: 0;
+  background: rgba(92, 70, 50, 0.055);
+  border: 1px solid rgba(92, 70, 50, 0.28);
   text-align: center;
 }
 
@@ -656,11 +621,11 @@
   align-items: center;
   gap: 12px;
   padding: 12px 16px;
-  border-radius: 12px;
-  border: 2px solid var(--fl-gold, #c9a227);
-  background: linear-gradient(180deg, #352114 0%, #24160c 100%);
-  color: var(--fl-parchment, #f3e6c8);
-  box-shadow: inset 0 1px 0 rgba(255, 248, 220, 0.12), 0 -6px 24px rgba(0, 0, 0, 0.6);
+  border-radius: 0;
+  border: 3px solid var(--fl-gold);
+  background: var(--fl-lapis-deep);
+  color: var(--fl-vellum);
+  box-shadow: 0 -6px 24px rgba(4, 8, 30, 0.6);
 }
 
 .fl-rotate__icon {
@@ -677,10 +642,10 @@
 }
 
 .fl-rotate__text strong {
-  font-family: 'IM Fell English', Georgia, 'Times New Roman', serif;
-  font-weight: 400;
+  font-family: var(--fl-font-body);
+  font-weight: 700;
   font-size: 22px;
-  color: #e6c45a;
+  color: var(--fl-gold-bright);
 }
 
 .fl-rotate__text {
@@ -694,20 +659,20 @@
   height: 44px;
   margin: -6px -8px 0 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 0;
   background: transparent;
-  color: var(--fl-parchment, #f3e6c8);
+  color: var(--fl-vellum);
   font-size: 30px;
   line-height: 1;
   cursor: pointer;
 }
 
 .fl-rotate__close:hover {
-  background: rgba(243, 230, 200, 0.12);
+  background: rgba(244, 236, 216, 0.12);
 }
 
 .fl-rotate__close:focus-visible {
-  outline: 3px solid var(--fl-gold-focus, #ffe08a);
+  outline: 3px solid var(--fl-gold-focus);
   outline-offset: 1px;
 }
 
@@ -732,11 +697,36 @@
   margin-top: 4px;
   font: inherit;
   font-size: 18px;
-  color: var(--fl-parchment, #f3e6c8);
+  color: var(--fl-vellum);
   cursor: pointer;
 }
 
 .fl-home-help:focus-visible {
-  outline: 3px solid var(--fl-gold-focus, #ffe08a);
+  outline: 3px solid var(--fl-gold-focus);
   outline-offset: 3px;
+}
+
+/* Home on a wide screen: the name of the game beside the page you write on. */
+@media (min-width: 900px) {
+  .fl-home {
+    display: grid;
+    grid-template-columns: auto minmax(0, 420px);
+    justify-content: center;
+    align-content: center;
+    align-items: center;
+    column-gap: clamp(40px, 7vw, 120px);
+  }
+  .fl-home > .fl-hero {
+    grid-row: 1 / span 9;
+    align-items: flex-start;
+    gap: 26px;
+  }
+  .fl-home > :not(.fl-hero) {
+    grid-column: 2;
+    justify-self: stretch;
+    justify-content: center;
+  }
+  .fl-home .fl-title {
+    font-size: clamp(96px, 11vw, 168px);
+  }
 }
